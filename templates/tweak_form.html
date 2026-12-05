@@ -67,6 +67,8 @@
       <div><label>Path</label><input name="v2_path" value="{{ v.v2_path }}" placeholder="/ws"></div>
       <div><label>Host header</label><input name="v2_hosthdr" value="{{ v.v2_hosthdr }}" placeholder="bug.example.com"></div>
       <div><label>SNI (optional)</label><input name="v2_sni" value="{{ v.v2_sni }}" placeholder="same as host header if empty"></div>
+      <div><label>ALPN (optional)</label><input name="v2_alpn" value="{{ v.v2_alpn }}" placeholder="h2  or  h2,http/1.1"></div>
+      <div><label>TLS fingerprint (optional)</label><input name="v2_fp" value="{{ v.v2_fp }}" placeholder="chrome"></div>
     </div>
     <p><label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="v2_tls" value="1" {{ 'checked' if v.v2_tls }} style="width:auto"> TLS (turn on for port 443)</label></p>
 

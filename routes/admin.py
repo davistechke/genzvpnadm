@@ -146,6 +146,7 @@ def _tweak_values(s):
         "v2_network": cfg.get("form", {}).get("network", "ws"), "v2_path": cfg.get("form", {}).get("path", ""),
         "v2_hosthdr": cfg.get("form", {}).get("host_header", ""), "v2_sni": cfg.get("form", {}).get("sni", ""),
         "v2_tls": cfg.get("form", {}).get("tls", True),
+        "v2_alpn": cfg.get("form", {}).get("alpn", ""), "v2_fp": cfg.get("form", {}).get("fp", ""),
         "udp_server": _udp_server(s),
         "udp_username": cfg.get("form", {}).get("username", ""), "udp_password": cfg.get("form", {}).get("password", ""),
         "udp_sni": cfg.get("form", {}).get("sni", ""), "udp_pin": cfg.get("form", {}).get("pin", ""),
@@ -231,8 +232,9 @@ def _fill_tweak(s, f, files=None):
             form = {"proto": f.get("v2_proto", "vless"), "uuid": uuid, "network": f.get("v2_network", "ws"),
                     "path": f.get("v2_path", "").strip(), "host_header": f.get("v2_hosthdr", "").strip(),
                     "sni": f.get("v2_sni", "").strip(), "tls": bool(f.get("v2_tls"))}
+            form["alpn"], form["fp"] = links.parse_tls_extras(f.get("v2_alpn", ""), f.get("v2_fp", ""))
             out = links.build_v2ray(form["proto"], host, port, uuid, form["network"], form["path"],
-                                    form["host_header"], form["tls"], form["sni"])
+                                    form["host_header"], form["tls"], form["sni"], form["alpn"], form["fp"])
             cfg = {"outbound": out, "form": form}
         elif link:
             p = links.parse_link(link)

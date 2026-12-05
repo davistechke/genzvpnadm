@@ -24,6 +24,16 @@ def parse_dns(text):
         raise LinkError("DNS must be a single IPv4 address like 8.8.8.8 (or leave it empty)") from None
 
 
+def parse_tls_extras(alpn, fp):
+    """The two optional TLS details of a V2Ray tweak: ALPN list (like h2 or h2,http/1.1) and fingerprint (like chrome)."""
+    alpn, fp = (alpn or "").replace(" ", ""), (fp or "").strip().lower()
+    if not re.fullmatch(r"[A-Za-z0-9/.,-]{0,40}", alpn):
+        raise LinkError("ALPN looks like h2 or h2,http/1.1")
+    if not re.fullmatch(r"[a-z0-9_]{0,20}", fp):
+        raise LinkError("Fingerprint is one word, like chrome")
+    return alpn, fp
+
+
 def clean_dns(text):
     """Like parse_dns, but for data already stored or imported: a bad value becomes empty instead of an error."""
     try:
@@ -82,7 +92,7 @@ def _hostport(u):
     return u.hostname, u.port
 
 
-def build_v2ray(proto, host, port, uuid, network="ws", path="", host_header="", tls=True, sni=""):
+def build_v2ray(proto, host, port, uuid, network="ws", path="", host_header="", tls=True, sni="", alpn="", fp=""):
     """Server (host, port) + account (UUID) + transport (path, host header) -> an Xray VLESS or VMess outbound."""
     if proto not in ("vless", "vmess"):
         raise LinkError("Pick VLESS or VMess")
@@ -94,7 +104,7 @@ def build_v2ray(proto, host, port, uuid, network="ws", path="", host_header="", 
     return {"protocol": proto, "tag": "proxy",
             "settings": {"vnext": [{"address": host, "port": port, "users": [user]}]},
             "streamSettings": _stream(network, "tls" if tls else "none", host=host_header, path=path,
-                                      sni=sni or host_header or host)}
+                                      sni=sni or host_header or host, alpn=alpn, fp=fp)}
 
 
 def parse_ports(spec):

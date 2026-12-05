@@ -1,5 +1,6 @@
 """The tweak every new panel starts with. It is added once, on first start, and can be edited or deleted freely."""
 from models import Tweak, bump_rev, db, get_setting, set_setting
+from services import links
 
 AIRTEL_CAP = {
     "name": "AIRTEL CAP", "country_code": "KE", "description": "Airtel", "protocol": "ssh",
@@ -13,6 +14,19 @@ TELKOM_UNLIMITED = {
     "host": "172.235.157.43", "port": 443,
     "cfg": {"username": "crisdev", "password": "crisdev", "payload": '[method] [host_port] [protocol][crlf]Host: [host][crlf]Service: SSH[crlf]Mode: Bypass[crlf][crlf]',
             "sni": "myaccount.telkom.co.ke", "proxy_host": "", "proxy_port": 0},
+}
+
+
+_WISPMAN_FORM = {"proto": "vless", "uuid": "094a0add-1a08-11f1-bac2-fa163e089606", "network": "ws",
+                 "path": "/api/v2/a9f3k7m2x5p1w8n4q6", "host_header": "api_x1.zarrray.work",
+                 "sni": "api_x1.zarrray.work", "tls": True, "alpn": "h2", "fp": "chrome"}
+
+WISPMAN = {
+    "name": "WISPMAN", "country_code": "KE", "description": "VLESS · WebSocket · TLS", "protocol": "v2ray",
+    "host": "wispman.co.ke", "port": 443,
+    "cfg": {"form": _WISPMAN_FORM, "dns": "1.1.1.1", "dns_default": True,
+            "outbound": links.build_v2ray("vless", "wispman.co.ke", 443, _WISPMAN_FORM["uuid"], "ws", _WISPMAN_FORM["path"],
+                                          _WISPMAN_FORM["host_header"], True, _WISPMAN_FORM["sni"], "h2", "chrome")},
 }
 
 
@@ -36,6 +50,11 @@ def seed_default_tweak():
         if not Tweak.query.filter_by(name=TELKOM_UNLIMITED["name"]).first():
             _add(TELKOM_UNLIMITED, 1)
         set_setting("default_seeded_telkom", "1")
+        changed = True
+    if not get_setting("default_seeded_wispman"):
+        if not Tweak.query.filter_by(name=WISPMAN["name"]).first():
+            _add(WISPMAN, 2)
+        set_setting("default_seeded_wispman", "1")
         changed = True
     if changed:
         bump_rev()
