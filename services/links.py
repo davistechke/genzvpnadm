@@ -1,5 +1,6 @@
 """Turn share links / pasted configs into Xray outbound objects (tag is always "proxy")."""
 import base64
+import ipaddress
 import json
 import re
 from urllib.parse import parse_qs, unquote, urlparse
@@ -7,6 +8,28 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 class LinkError(ValueError):
     pass
+
+
+def parse_dns(text):
+    """The DNS server a tweak asks for: blank (none) or one IPv4 address such as 8.8.8.8. Anything else is refused.
+
+    The app builds a `tcp://<address>` resolver and a VPN DNS entry from it, so a host name or a list would break it.
+    """
+    text = (text or "").strip()
+    if not text:
+        return ""
+    try:
+        return str(ipaddress.IPv4Address(text))
+    except ValueError:
+        raise LinkError("DNS must be a single IPv4 address like 8.8.8.8 (or leave it empty)") from None
+
+
+def clean_dns(text):
+    """Like parse_dns, but for data already stored or imported: a bad value becomes empty instead of an error."""
+    try:
+        return parse_dns(text)
+    except LinkError:
+        return ""
 
 
 def _b64(s):

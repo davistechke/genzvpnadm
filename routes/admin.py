@@ -152,6 +152,7 @@ def _tweak_values(s):
         "udp_certname": cfg.get("form", {}).get("cert_name", ""),
         "wg_conf": cfg.get("wg_conf", ""),
         "custom_outbound": json.dumps(cfg["outbound"], indent=2) if s and s.protocol == "custom" and cfg.get("outbound") else "",
+        "dns": links.clean_dns(cfg.get("dns", "")), "dns_default": bool(cfg.get("dns_default")),
     }
 
 
@@ -264,6 +265,16 @@ def _fill_tweak(s, f, files=None):
         host, port = host or "custom", port or 0
     if not name:
         raise links.LinkError("Give the tweak a name")
+    dns = links.parse_dns(f.get("dns", ""))   # optional; the app's DNS switch decides whether a user gets it
+    if dns:
+        cfg["dns"] = dns
+        if f.get("dns_default"):   # users start with the DNS switch already on for this tweak
+            cfg["dns_default"] = True
+        else:
+            cfg.pop("dns_default", None)
+    else:
+        cfg.pop("dns", None)
+        cfg.pop("dns_default", None)
     expires = f.get("expires_at", "").strip()
     try:
         s.expires_at = datetime.strptime(expires, "%Y-%m-%d") if expires else None

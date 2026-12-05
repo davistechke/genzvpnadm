@@ -245,3 +245,49 @@ def test_rev_endpoint_tells_phones_when_the_panel_changed(app, admin):
     now = c.get(f"/api/v1/rev?since={first}").get_json()["rev"]      # no waiting configured in tests: answers at once
     assert now > first and now == bundle(c)["version"]
     assert c.get("/api/v1/rev?since=junk").get_json()["rev"] == now
+
+
+def test_tweak_dns_is_saved_served_and_validated(app, admin):
+    base = {"name": "DNS SSH", "protocol": "ssh", "host": "1.2.3.4", "port": "22", "ssh_username": "u", "is_active": "1"}
+    assert post(admin, "/admin/tweaks/new", {**base, "dns": "8.8.8.8"}).status_code == 302
+    assert post(admin, "/admin/tweaks/new", {**base, "name": "Plain SSH"}).status_code == 302
+    by_name = {t["name"]: t for t in bundle(app.test_client())["tweaks"]}
+    assert by_name["DNS SSH"]["dns"] == "8.8.8.8" and by_name["Plain SSH"]["dns"] == ""
+    # the edit form shows it again, and clearing the field removes it
+    with app.app_context():
+        tid = Tweak.query.filter_by(name="DNS SSH").first().id
+    assert b'value="8.8.8.8"' in admin.get(f"/admin/tweaks/{tid}").data
+    assert post(admin, f"/admin/tweaks/{tid}", {**base, "dns": ""}).status_code == 302
+    assert {t["name"]: t for t in bundle(app.test_client())["tweaks"]}["DNS SSH"]["dns"] == ""
+    # anything that is not one IPv4 address is refused with a message, and nothing is saved
+    for bad in ("dns.google", "8.8.8.8, 1.1.1.1", "999.1.1.1", "tcp://8.8.8.8"):
+        r = post(admin, f"/admin/tweaks/{tid}", {**base, "dns": bad})
+        assert r.status_code == 200 and b"DNS must be a single IPv4" in r.data
+
+
+def test_dns_survives_v2ray_edit_backup_and_copy(app, admin):
+    link = "vless://11111111-2222-3333-4444-555555555555@v2.example.com:443?type=ws&security=tls&path=%2Fws#V2"
+    assert post(admin, "/admin/tweaks/new", {"name": "V2", "protocol": "v2ray", "v2ray_link": link,
+                                            "dns": "1.1.1.1", "is_active": "1"}).status_code == 302
+    assert bundle(app.test_client())["tweaks"][0]["dns"] == "1.1.1.1"
+    with app.app_context():
+        tid = Tweak.query.first().id
+    post(admin, f"/admin/tweaks/{tid}/duplicate", {})
+    with app.app_context():
+        assert sorted(t.cfg.get("dns") for t in Tweak.query.all()) == ["1.1.1.1", "1.1.1.1"]
+    exported = admin.get("/admin/export").get_json()
+    assert all(t["dns"] == "1.1.1.1" for t in exported["tweaks"])
+
+
+def test_dns_default_flag(app, admin):
+    base = {"name": "D", "protocol": "ssh", "host": "1.2.3.4", "port": "22", "ssh_username": "u", "is_active": "1"}
+    post(admin, "/admin/tweaks/new", {**base, "dns": "8.8.8.8", "dns_default": "1"})
+    post(admin, "/admin/tweaks/new", {**base, "name": "E", "dns": "8.8.8.8"})
+    post(admin, "/admin/tweaks/new", {**base, "name": "F", "dns_default": "1"})   # no DNS, so the flag means nothing
+    t = {x["name"]: x for x in bundle(app.test_client())["tweaks"]}
+    assert t["D"]["dns_default"] is True and t["E"]["dns_default"] is False and t["F"]["dns_default"] is False
+    with app.app_context():
+        tid = Tweak.query.filter_by(name="D").first().id
+    assert b'name="dns_default" value="1" checked' in admin.get(f"/admin/tweaks/{tid}").data
+    exported = admin.get("/admin/export").get_json()
+    assert {x["name"]: x["dns_default"] for x in exported["tweaks"]}["D"] is True

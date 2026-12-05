@@ -17,12 +17,13 @@ def _date(text):
 
 
 def tweak_to_dict(t, full=False):
+    cfg = t.cfg
     d = {"id": t.id, "name": t.name, "country": t.country_code or "", "description": t.description or "",
-         "protocol": t.protocol, "dns": "",
+         "protocol": t.protocol, "dns": links.clean_dns(cfg.get("dns", "")),
+         "dns_default": bool(links.clean_dns(cfg.get("dns", "")) and cfg.get("dns_default")),
          "expires_at": t.expires_at.strftime("%Y-%m-%d") if t.expires_at else ""}
     if full:  # backups keep what the public bundle leaves out
         d.update(active=t.is_active, sort=t.sort or 0)
-    cfg = t.cfg
     if t.protocol == "ssh":
         d["ssh"] = {"host": t.host or "", "port": t.port or 22,
                     **{k: cfg.get(k, "") for k in ("username", "password", "payload", "sni", "proxy_host")},
@@ -80,6 +81,9 @@ def _import_one(d, i):
         t.cfg = {**t.cfg, "proxy_port": int(ssh.get("proxy_port") or 0)}
     else:
         t.cfg = {"outbound": d.get("outbound", {})}
+    dns = links.clean_dns(d.get("dns", ""))
+    if dns:
+        t.cfg = {**t.cfg, "dns": dns, **({"dns_default": True} if d.get("dns_default") else {})}
     db.session.add(t)
 
 

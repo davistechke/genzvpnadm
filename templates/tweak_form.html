@@ -107,6 +107,12 @@
     <div class="grid2"><div><label>Host (display only)</label><input name="host" value="{{ v.host }}"></div><div><label>Port (display only)</label><input name="port" type="number" value="{{ v.port or '' }}"></div></div>
   </div>
 
+  <h3 style="margin-top:22px">DNS (optional)</h3>
+  <input name="dns" value="{{ v.dns }}" placeholder="8.8.8.8" inputmode="decimal" autocomplete="off" style="max-width:260px">
+  <p class="hint">One IPv4 address, like <span class="code">8.8.8.8</span> or <span class="code">1.1.1.1</span>. Set it when this tweak only works with a particular DNS. In the app, users get a <b>DNS</b> switch for this tweak: when they turn it on before connecting, the app uses this address; when it is off, the app uses its normal DNS. Leave empty if the tweak needs no special DNS.</p>
+  <p><label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="dns_default" value="1" {{ 'checked' if v.dns_default }} style="width:auto"> Turn the DNS switch on by default for this tweak</label></p>
+  <p class="hint">Users then connect with this DNS without ticking anything. They can still switch it off, and the app remembers their choice for this tweak. Ignored when the DNS box is empty.</p>
+
   <p><label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="is_active" value="1" {{ 'checked' if v.is_active }} style="width:auto"> Visible to users</label></p>
   <p><button class="btn">Save tweak</button> <a class="btn ghost" href="{{ url_for('admin.home', tab='tweaks') }}">Cancel</a></p>
 </form>
