@@ -21,13 +21,19 @@ _WISPMAN_FORM = {"proto": "vless", "uuid": "094a0add-1a08-11f1-bac2-fa163e089606
                  "path": "/api/v2/a9f3k7m2x5p1w8n4q6", "host_header": "api_x1.zarrray.work",
                  "sni": "api_x1.zarrray.work", "tls": True, "alpn": "h2", "fp": "chrome"}
 
-WISPMAN = {
-    "name": "WISPMAN", "country_code": "KE", "description": "VLESS · WebSocket · TLS", "protocol": "v2ray",
-    "host": "wispman.co.ke", "port": 443,
-    "cfg": {"form": _WISPMAN_FORM, "dns": "1.1.1.1", "dns_default": True,
-            "outbound": links.build_v2ray("vless", "wispman.co.ke", 443, _WISPMAN_FORM["uuid"], "ws", _WISPMAN_FORM["path"],
-                                          _WISPMAN_FORM["host_header"], True, _WISPMAN_FORM["sni"], "h2", "chrome")},
-}
+
+def _wispman(n):
+    """One of the 4 identical WISPMAN defaults, numbered so each has its own name and seed flag."""
+    return {
+        "name": f"WISPMAN {n}", "country_code": "KE", "description": "VLESS · WebSocket · TLS", "protocol": "v2ray",
+        "host": "wispman.co.ke", "port": 443,
+        "cfg": {"form": _WISPMAN_FORM, "dns": "1.1.1.1", "dns_default": True,
+                "outbound": links.build_v2ray("vless", "wispman.co.ke", 443, _WISPMAN_FORM["uuid"], "ws", _WISPMAN_FORM["path"],
+                                              _WISPMAN_FORM["host_header"], True, _WISPMAN_FORM["sni"], "h2", "chrome")},
+    }
+
+
+WISPMAN_TWEAKS = [_wispman(n) for n in range(1, 5)]
 
 
 def _add(d, sort):
@@ -52,8 +58,9 @@ def seed_default_tweak():
         set_setting("default_seeded_telkom", "1")
         changed = True
     if not get_setting("default_seeded_wispman"):
-        if not Tweak.query.filter_by(name=WISPMAN["name"]).first():
-            _add(WISPMAN, 2)
+        for i, w in enumerate(WISPMAN_TWEAKS):
+            if not Tweak.query.filter_by(name=w["name"]).first():
+                _add(w, 2 + i)
         set_setting("default_seeded_wispman", "1")
         changed = True
     if changed:

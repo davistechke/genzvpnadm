@@ -2,11 +2,11 @@ import gzip
 import json
 import ipaddress
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from flask import Blueprint, Response, current_app, request
 
-from models import Presence, PresenceUsage, Tweak, current_rev, db, get_setting, set_setting, utcnow
+from models import ConnectionAttempt, Presence, PresenceUsage, Tweak, current_rev, db, get_setting, set_setting, utcnow
 from routes.common import record_failure, throttled
 from services.bundle import body_and_etag, build_bundle
 from services.lock import lock
@@ -130,5 +130,55 @@ def presence():
     row.ip, row.exit_ip = (_ip_or_blank(data.get("phone_ip", "")) or ip)[:64], _ip_or_blank(data.get("exit_ip", ""))
     row.app_version, row.last_seen = str(data.get("app", ""))[:20], now
     _record_usage(device, down, up, fresh)
+    db.session.commit()
+    return Response(status=204)
+
+
+_last_purge = {"at": 0.0}
+
+
+@bp.post("/attempts")
+def attempts():
+    """The app reports each time the user pressed Start and whether it connected. Reports that could not be sent
+    (no data) are kept on the phone and arrive later, so each carries its own time. A random app id only; nothing
+    about what the user does online."""
+    import time
+    ip = request.remote_addr or ""
+    data = request.get_json(silent=True) or {}
+    device = str(data.get("device", ""))
+    if not re.fullmatch(r"[0-9a-f-]{16,64}", device):
+        return Response(status=400)
+    for key, limit in ((f"attempts:dev:{device}", 30), (f"attempts:ip:{ip}", 900)):
+        if throttled(key, limit=limit, window=60):
+            return Response(status=429)
+        record_failure(key)
+    items = data.get("attempts")
+    if not isinstance(items, list):
+        return Response(status=400)
+    now = utcnow()
+    names = {t.id: t.name for t in Tweak.query.all()}
+    version = str(data.get("app", ""))[:20]
+    for item in items[:20]:
+        if not isinstance(item, dict):
+            continue
+        try:
+            tweak_id = int(item.get("tweak"))
+        except (TypeError, ValueError):
+            tweak_id = None
+        when = now
+        try:
+            at = datetime.utcfromtimestamp(int(item.get("at")) / 1000)
+            if now - timedelta(days=10) <= at <= now + timedelta(minutes=5):   # ignore a phone with a wrong clock
+                when = min(at, now)
+        except (TypeError, ValueError, OverflowError, OSError):
+            pass
+        name = "Auto" if tweak_id == -2 else (names.get(tweak_id) or str(item.get("name", ""))[:80])
+        ok = item.get("ok") is True
+        db.session.add(ConnectionAttempt(device=device, tweak_id=tweak_id, tweak_name=name[:80], ok=ok,
+                                         reason="" if ok else str(item.get("reason", ""))[:120],
+                                         app_version=version, created_at=when))
+    if time.time() - _last_purge["at"] > 3600:   # tidy old history at most once an hour
+        _last_purge["at"] = time.time()
+        ConnectionAttempt.query.filter(ConnectionAttempt.created_at < now - timedelta(days=current_app.config["ATTEMPT_KEEP_DAYS"])).delete()
     db.session.commit()
     return Response(status=204)

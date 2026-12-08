@@ -40,7 +40,8 @@ def test_seeded_even_when_other_tweaks_exist(tmp_path):
         db.session.commit()
     app2 = create_app({"SQLALCHEMY_DATABASE_URI": f"sqlite:///{tmp_path/'t.db'}", "TESTING": True})
     with app2.app_context():
-        assert sorted(x.name for x in Tweak.query) == ["AIRTEL CAP", "Mine", "TELKOM UNLIMITED", "WISPMAN"]
+        assert sorted(x.name for x in Tweak.query) == ["AIRTEL CAP", "Mine", "TELKOM UNLIMITED",
+                                                        "WISPMAN 1", "WISPMAN 2", "WISPMAN 3", "WISPMAN 4"]
 
 
 def test_admin_forms_behave_like_the_injector_apps(tmp_path):
@@ -157,16 +158,17 @@ def test_panel_that_already_has_airtel_gets_telkom_once(tmp_path):
         db.session.commit()
     app2 = create_app({"SQLALCHEMY_DATABASE_URI": uri, "TESTING": True})
     with app2.app_context():
-        assert sorted(x.name for x in Tweak.query) == ["AIRTEL CAP", "TELKOM UNLIMITED", "WISPMAN"]
+        assert sorted(x.name for x in Tweak.query) == ["AIRTEL CAP", "TELKOM UNLIMITED",
+                                                        "WISPMAN 1", "WISPMAN 2", "WISPMAN 3", "WISPMAN 4"]
     app3 = create_app({"SQLALCHEMY_DATABASE_URI": uri, "TESTING": True})          # and not again after that
     with app3.app_context():
-        assert Tweak.query.count() == 3
+        assert Tweak.query.count() == 6
 
 
 def test_wispman_default_tweak(tmp_path):
     app = make(tmp_path)
     c = app.test_client()
-    w = {x["name"]: x for x in c.get("/api/v1/config").get_json()["tweaks"]}["WISPMAN"]
+    w = {x["name"]: x for x in c.get("/api/v1/config").get_json()["tweaks"]}["WISPMAN 1"]
     o = w["outbound"]
     assert w["protocol"] == "v2ray" and (w["host"], w["port"]) == ("wispman.co.ke", 443)
     assert w["dns"] == "1.1.1.1" and w["dns_default"] is True
@@ -187,15 +189,15 @@ def test_v2ray_alpn_and_fingerprint_survive_an_edit(tmp_path):
     tok = lambda u: re.search(r'name="csrf" value="([^"]+)"', page(u)).group(1)
     c.post("/admin/login", data={"email": "boss@x.co", "password": "adminpass1", "csrf": tok("/admin/login")})
     with app.app_context():
-        tid = Tweak.query.filter_by(name="WISPMAN").first().id
+        tid = Tweak.query.filter_by(name="WISPMAN 1").first().id
     html = page(f"/admin/tweaks/{tid}")
     assert 'name="v2_alpn" value="h2"' in html and 'name="v2_fp" value="chrome"' in html
-    form = {"csrf": tok(f"/admin/tweaks/{tid}"), "name": "WISPMAN", "protocol": "v2ray", "host": "wispman.co.ke", "port": "443",
+    form = {"csrf": tok(f"/admin/tweaks/{tid}"), "name": "WISPMAN 1", "protocol": "v2ray", "host": "wispman.co.ke", "port": "443",
             "v2_proto": "vless", "v2_uuid": "094a0add-1a08-11f1-bac2-fa163e089606", "v2_network": "ws",
             "v2_path": "/api/v2/a9f3k7m2x5p1w8n4q6", "v2_hosthdr": "api_x1.zarrray.work", "v2_sni": "api_x1.zarrray.work",
             "v2_tls": "1", "v2_alpn": "h2", "v2_fp": "chrome", "is_active": "1", "dns": "1.1.1.1"}
     assert c.post(f"/admin/tweaks/{tid}", data=form).status_code == 302
-    w = {x["name"]: x for x in c.get("/api/v1/config").get_json()["tweaks"]}["WISPMAN"]
+    w = {x["name"]: x for x in c.get("/api/v1/config").get_json()["tweaks"]}["WISPMAN 1"]
     assert w["outbound"]["streamSettings"]["tlsSettings"]["fingerprint"] == "chrome"
     bad = c.post(f"/admin/tweaks/{tid}", data={**form, "csrf": tok(f"/admin/tweaks/{tid}"), "v2_fp": "chrome!"})
     assert bad.status_code == 200 and b"Fingerprint is one word" in bad.data
