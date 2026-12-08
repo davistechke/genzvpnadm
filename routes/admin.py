@@ -562,6 +562,43 @@ def apk_edit(rid):
     return render_template("apk_form.html", r=r)
 
 
+@bp.route("/app/<int:rid>/update", methods=["GET", "POST"])
+@admin_required
+def apk_update(rid):
+    """Ship a new build of an app that is already uploaded: just the version and the new file.
+    The release row is kept, so its download counter and download history carry on instead of starting from zero."""
+    r = db.session.get(ApkRelease, rid)
+    if r is None:
+        return redirect(url_for("admin.home", tab="app"))
+    if request.method == "POST":
+        version = request.form.get("version", "").strip()[:30]
+        upload = request.files.get("apk")
+        err = None
+        if not version:
+            err = "Type the new version."
+        elif not (upload and upload.filename):
+            err = "Choose the new APK file."
+        elif not upload.filename.lower().endswith(".apk"):
+            err = "The file must end in .apk"
+        else:
+            try:
+                apk_service.check_apk(upload.stream)
+            except apk_service.ApkError as e:
+                err = str(e)
+        if err:
+            flash(err, "error")
+        else:
+            old = r.version
+            r.version = version
+            r.notes = request.form.get("notes", "").strip()[:4000]
+            r.created_at = utcnow()          # the home page shows "updated <date>"
+            apk_service.store(r, upload.stream)   # replaces the file pieces; downloads and history are untouched
+            db.session.commit()
+            flash(f"Updated {r.app_name} from v{old} to v{r.version}. Downloads kept: {r.downloads}.", "ok")
+            return redirect(url_for("admin.home", tab="app"))
+    return render_template("apk_update.html", r=r, max_mb=current_app.config["MAX_UPLOAD_MB"])
+
+
 @bp.post("/app/<int:rid>/toggle")
 @admin_required
 def apk_toggle(rid):

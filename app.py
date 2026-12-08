@@ -29,7 +29,8 @@ def create_app(overrides=None):
         """Each page has its own limit: the VPN app APK, and 2 MB for everything else."""
         from flask import abort, request
         mb = 1024 * 1024
-        limit = {"admin.apk_upload": app.config["MAX_UPLOAD_MB"] * mb, "admin.apk_edit": app.config["MAX_UPLOAD_MB"] * mb}.get(request.endpoint, app.config["SMALL_UPLOAD_LIMIT"])
+        big = app.config["MAX_UPLOAD_MB"] * mb
+        limit = {"admin.apk_upload": big, "admin.apk_edit": big, "admin.apk_update": big}.get(request.endpoint, app.config["SMALL_UPLOAD_LIMIT"])
         if (request.content_length or 0) > limit:
             abort(413, "That file is too large.")
 

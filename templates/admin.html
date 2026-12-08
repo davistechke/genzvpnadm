@@ -77,7 +77,15 @@
 </svg>
 <p class="hint">Last 14 days, East Africa Time. "People" counts different phones and browsers, so people sharing one mobile network can count as one. No one's address is stored.</p>
 
-<h3>Upload a new version</h3>
+{% if releases %}
+<h3>Update the app</h3>
+<p>Live now: <b>{{ releases[0].app_name }} v{{ releases[0].version }}</b> · {{ releases[0].downloads }} download{{ '' if releases[0].downloads == 1 else 's' }}.
+  Press Update, type the new version and choose the new APK. The download count keeps going, it does not start again from zero.</p>
+<p><a class="btn" href="{{ url_for('admin.apk_update', rid=releases[0].id) }}">Update</a></p>
+<details><summary>Add as a separate version instead (starts at 0 downloads)</summary>
+{% else %}
+<h3>Upload the app</h3>
+{% endif %}
 <form method="post" action="{{ url_for('admin.apk_upload') }}" enctype="multipart/form-data" class="stack">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <div class="grid2">
@@ -90,6 +98,7 @@
   <div class="checks"><label><input type="checkbox" name="is_published" value="1" checked> Show the download button on the home page now</label></div>
   <button class="btn">Upload</button>
 </form>
+{% if releases %}</details>{% endif %}
 
 <h3>Uploads</h3>
 {% if releases %}
@@ -103,6 +112,7 @@
     <td>{{ st.per_release.get(r.id, (0, 0))[0] }} <span class="muted">({{ st.per_release.get(r.id, (0, 0))[1] }})</span></td>
     <td><span class="badge {{ 'on' if r.is_published else 'off' }}">{{ 'live' if r.is_published else 'hidden' }}</span></td>
     <td>
+      <a class="btn small" href="{{ url_for('admin.apk_update', rid=r.id) }}">Update</a>
       <a class="btn ghost small" href="{{ url_for('admin.apk_edit', rid=r.id) }}">Edit</a>
       <form class="inline" method="post" action="{{ url_for('admin.apk_toggle', rid=r.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost small">{{ 'Hide' if r.is_published else 'Publish' }}</button></form>
       <form class="inline" method="post" action="{{ url_for('admin.apk_delete', rid=r.id) }}" data-confirm="Delete {{ r.app_name }} {{ r.version }}? The file and its download history are removed."><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn danger small">Delete</button></form>

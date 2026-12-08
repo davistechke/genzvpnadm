@@ -212,3 +212,40 @@ def test_admin_sees_data_used_by_people_online_and_the_all_time_total(app, admin
     page = admin.get("/admin/?tab=online").get_data(as_text=True)
     assert "↓ 5.0 MB" in page and "<b>44.0 MB</b>" in page     # one phone left; totals 38 down + 6 up
     assert beat(app, down="junk", up=-5).status_code == 204    # bad numbers count as zero, not an error
+
+
+def test_update_swaps_file_and_version_but_keeps_download_count(app, admin):
+    upload(admin, "1.0.0", fake_apk(b"one"))
+    with app.app_context():
+        rid = ApkRelease.query.one().id
+    for _ in range(3):
+        app.test_client().get("/download")
+    new = fake_apk(b"two", pad=3 * 1024 * 1024)
+    page = admin.get(f"/admin/app/{rid}/update")
+    assert page.status_code == 200 and b"3 downloads" in page.data
+    r = admin.post(f"/admin/app/{rid}/update", data={"csrf": csrf(admin, f"/admin/app/{rid}/update"), "version": "1.1.0",
+                   "apk": (io.BytesIO(new), "x.apk")}, content_type="multipart/form-data", follow_redirects=True)
+    assert b"Updated GenzVPN from v1.0.0 to v1.1.0" in r.data
+    assert app.test_client().get("/download").data == new
+    with app.app_context():
+        r = ApkRelease.query.one()
+        assert r.version == "1.1.0" and r.size == len(new) and r.downloads == 4 and r.id == rid
+        assert ApkDownload.query.count() == 4
+        assert ApkChunk.query.count() == -(-len(new) // CHUNK)
+
+
+def test_update_needs_version_and_a_real_apk(app, admin):
+    upload(admin, "1.0.0", fake_apk(b"one"))
+    with app.app_context():
+        rid = ApkRelease.query.one().id
+    def post(version, data):
+        f = {"csrf": csrf(admin, f"/admin/app/{rid}/update"), "version": version}
+        if data is not None:
+            f["apk"] = (io.BytesIO(data), "x.apk")
+        return admin.post(f"/admin/app/{rid}/update", data=f, content_type="multipart/form-data", follow_redirects=True)
+    assert b"Type the new version" in post("", fake_apk()).data
+    assert b"Choose the new APK" in post("2", None).data
+    assert b"not an Android APK" in post("2", b"text").data
+    with app.app_context():
+        r = ApkRelease.query.one()
+        assert r.version == "1.0.0" and ApkChunk.query.count() == 1

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Update app · GenzVPN{% endblock %}
+{% block content %}
+<h1>Update {{ r.app_name }}</h1>
+<p class="hint">Now live: v{{ r.version }} · {{ r.size | filesize }} · {{ r.downloads }} download{{ '' if r.downloads == 1 else 's' }}.
+  The new file replaces the old one and the download count carries on from {{ r.downloads }}.</p>
+<form method="post" enctype="multipart/form-data" class="stack">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div><label for="version">New version</label><input id="version" name="version" placeholder="e.g. {{ r.version }}.1" required autofocus></div>
+  <div><label for="apk">New APK file</label><input id="apk" name="apk" type="file" accept=".apk,application/vnd.android.package-archive" required>
+    <p class="hint">Up to {{ max_mb }} MB.</p></div>
+  <div><label for="notes">What is new (optional)</label><textarea id="notes" name="notes" rows="3" placeholder="Fixes and changes in this version"></textarea></div>
+  <p><button class="btn">Update</button> <a class="btn ghost" href="{{ url_for('admin.home', tab='app') }}">Cancel</a></p>
+</form>
+{% endblock %}
