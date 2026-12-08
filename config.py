@@ -29,7 +29,6 @@ class Config:
     LONGPOLL_SECONDS = int(os.getenv("LONGPOLL_SECONDS", "0"))
     ONLINE_SECONDS = 90      # a phone counts as online if it reported within this many seconds
     PRESENCE_KEEP_SECONDS = 3600
-    ATTEMPT_KEEP_DAYS = int(os.getenv("ATTEMPT_KEEP_DAYS", "92"))   # connection-attempt history kept for the Stats tab
     MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "300"))          # the Android app (APK) upload
     # Flask's own ceiling is the biggest allowed upload plus room for the form fields; app.py then holds each page to its own limit.
     MAX_CONTENT_LENGTH = (MAX_UPLOAD_MB + 5) * 1024 * 1024

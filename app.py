@@ -73,7 +73,7 @@ def create_app(overrides=None):
         db.create_all()
         # The Free apps feature was removed: clear its old tables (and the app files stored in them) from older databases.
         from sqlalchemy import text
-        for table in ("free_app_chunks", "free_app_downloads", "free_apps"):
+        for table in ("free_app_chunks", "free_app_downloads", "free_apps", "connection_attempts"):
             db.session.execute(text(f"DROP TABLE IF EXISTS {table}"))
         db.session.commit()
         email, pw = app.config["ADMIN_EMAIL"].strip().lower(), app.config["ADMIN_PASSWORD"]

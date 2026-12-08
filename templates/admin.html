@@ -62,29 +62,12 @@
 <p class="hint">This page refreshes every 15 seconds. A phone counts as online while its app has reported in the last {{ 90 }} seconds, which it does every 30 seconds while the VPN is on. "Phone IP" is the phone's own address as its app reports it: its public address from before it connected, or its address on the carrier network when it had no internet. "VPN IP" is the address websites see through the tunnel. Records are removed when the user disconnects or after an hour of silence, and nothing about what people browse is collected.</p>
 
 {% elif tab == 'stats' %}
-<p class="hint">Every time someone presses Start in the app, it counts as one attempt: <b>successful</b> if it connected, <b>unsuccessful</b> if it did not. A phone is one install of the app (a random id, not a number). Week starts on Monday, month on the 1st. Only apps updated to version 3.1.1.0 or newer report.</p>
-{% for key, label in [('today','Today'),('week','This week'),('month','This month')] %}
-{% set d = st[key] %}
-<h3>{{ label }}</h3>
 <div class="stats">
-  <div class="stat"><b>{{ d.phones }}</b><span class="muted">phones tried to connect ({{ d.attempts }} attempt{{ '' if d.attempts == 1 else 's' }})</span></div>
-  <div class="stat"><b style="color:#16a34a">{{ d.ok }} · {{ d.ok_pct }}%</b><span class="muted">successful ({{ d.phones_ok }} phone{{ '' if d.phones_ok == 1 else 's' }})</span></div>
-  <div class="stat"><b style="color:#dc2626">{{ d.failed }} · {{ d.failed_pct }}%</b><span class="muted">unsuccessful ({{ d.phones_failed }} phone{{ '' if d.phones_failed == 1 else 's' }} never connected)</span></div>
+  <div class="stat"><b>{{ st.today }}</b><span class="muted">phones connected today</span></div>
+  <div class="stat"><b>{{ st.week }}</b><span class="muted">phones connected this week</span></div>
+  <div class="stat"><b>{{ st.total }}</b><span class="muted">phones connected all time</span></div>
 </div>
-{% endfor %}
-<h3>By tweak this month</h3>
-<div class="scroll"><table class="ledger">
-  <thead><tr><th>Tweak</th><th>Attempts</th><th>Successful</th><th>Unsuccessful</th></tr></thead>
-  {% for r in st.per_tweak %}
-  <tr><td>{{ r.name }}</td><td>{{ r.attempts }}</td><td>{{ r.ok }} · {{ r.ok_pct }}%</td><td>{{ r.failed }} · {{ r.failed_pct }}%</td></tr>
-  {% else %}<tr><td colspan="4" class="muted">No attempts yet this month.</td></tr>{% endfor %}
-</table></div>
-{% if st.reasons %}
-<h3>Most common reasons it failed this month</h3>
-<div class="scroll"><table class="ledger">
-  {% for reason, n in st.reasons %}<tr><td>{{ reason }}</td><td>{{ n }}</td></tr>{% endfor %}
-</table></div>
-{% endif %}
+<p class="hint">A phone counts the moment its app connects (the same report that shows it under Online), and once per phone however many times it connects. A phone is one install of the app (a random id, not a phone number). Week starts on Monday, in East Africa Time. Phones are counted from the day this version of the panel started running.</p>
 
 {% elif tab == 'app' %}
 <div class="stats">

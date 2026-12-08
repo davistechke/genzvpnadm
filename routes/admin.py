@@ -9,7 +9,7 @@ from models import (REQUEST_KINDS, REQUEST_STATUSES, Ad, Admin, ApkRelease, Noti
 from routes.common import (admin_required, check_csrf, clear_failures, current_admin, record_failure,
                            throttled)
 from services import apk as apk_service
-from services import attempts as attempts_service
+from services import phones as phones_service
 from services import links
 from services.bundle import FORMAT, build_bundle, import_bundle
 from services.lock import is_locked, lock, unlock
@@ -111,7 +111,7 @@ def home():
             per[o["tweak"]] = per.get(o["tweak"], 0) + 1
         ctx["per_tweak"] = sorted(per.items(), key=lambda kv: -kv[1])
     if tab == "stats":
-        ctx["st"] = attempts_service.stats()
+        ctx["st"] = phones_service.stats()
     if tab == "app":
         ctx["releases"] = ApkRelease.query.order_by(ApkRelease.created_at.desc(), ApkRelease.id.desc()).all()
         ctx["st"] = apk_service.stats()

@@ -187,18 +187,13 @@ class PresenceUsage(db.Model):
     up = db.Column(db.BigInteger, default=0, nullable=False)
 
 
-class ConnectionAttempt(db.Model):
-    """One press of Start in the app and how it ended. The phone is a random app id, never a hardware id or a number.
-    Rows older than ATTEMPT_KEEP_DAYS are purged, so this stays small."""
-    __tablename__ = "connection_attempts"
-    id = db.Column(db.Integer, primary_key=True)
-    device = db.Column(db.String(64), nullable=False, index=True)
-    tweak_id = db.Column(db.Integer)                       # -2 = Auto
-    tweak_name = db.Column(db.String(80), default="")
-    ok = db.Column(db.Boolean, nullable=False, default=False)
-    reason = db.Column(db.String(120), default="")         # short, only when it failed
-    app_version = db.Column(db.String(20), default="")
-    created_at = db.Column(db.DateTime, default=utcnow, index=True)
+class PhoneSeen(db.Model):
+    """Every phone that has ever connected, once. The app reports when it connects (the same report that makes it show
+    as online), so this answers "how many phones connected today / this week / ever". A random app id, never a number."""
+    __tablename__ = "phones_seen"
+    device = db.Column(db.String(64), primary_key=True)
+    first_connected = db.Column(db.DateTime, default=utcnow)
+    last_connected = db.Column(db.DateTime, default=utcnow, index=True)
 
 
 # ---------------------------------------------------------------- user requests
