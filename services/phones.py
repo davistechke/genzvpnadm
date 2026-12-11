@@ -74,7 +74,7 @@ def _version_key(label):
     return tuple(int(n) for n in nums) or (0,)
 
 
-def breakdown(top=10):
+def breakdown():
     """Which phones and Android versions the phones that ever connected use (from PhoneInfo)."""
     rows = db.session.query(PhoneInfo.manufacturer, PhoneInfo.model, PhoneInfo.android, PhoneInfo.sdk).all()
     models, versions = {}, {}
@@ -85,6 +85,6 @@ def breakdown(top=10):
         if ver:
             versions[ver] = versions.get(ver, 0) + 1
     total = db.session.query(func.count(PhoneSeen.device)).scalar() or 0
-    return {"models": sorted(models.items(), key=lambda kv: (-kv[1], kv[0]))[:top],
+    return {"models": sorted(models.items(), key=lambda kv: (-kv[1], kv[0])),
             "versions": sorted(versions.items(), key=lambda kv: _version_key(kv[0]), reverse=True),
             "known": len(rows), "unknown": max(total - len(rows), 0)}

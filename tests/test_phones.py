@@ -119,3 +119,14 @@ def test_many_phones_behind_one_vpn_address_are_not_refused(app):
     codes = {report(f"{i:032x}", headers=h).status_code for i in range(650)}   # more than the old 600/minute ceiling
     assert codes == {204}
     assert "Online (650)" in login(app).get("/admin/?tab=online").get_data(as_text=True)
+
+
+def test_stats_lists_every_model_not_just_the_top_ten(app):
+    report.client = app.test_client()
+    for i in range(14):
+        report(f"{i:032x}", model=f"PHONE-{i:02d}", android="13")
+    admin = login(app)
+    stats = admin.get("/admin/?tab=stats").get_data(as_text=True)
+    online = admin.get("/admin/?tab=online").get_data(as_text=True)
+    for i in range(14):
+        assert f"PHONE-{i:02d}" in stats and f"PHONE-{i:02d}" in online

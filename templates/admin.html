@@ -80,14 +80,14 @@
 </div>
 {% if devices.known %}
 <div class="grid2">
-  <div><h3>Phone models</h3>
-    <table class="ledger"><thead><tr><th>Model</th><th>Phones</th></tr></thead>
-    {% for name, n in devices.models %}<tr><td>{{ name }}</td><td>{{ n }}</td></tr>{% else %}<tr><td colspan="2" class="muted">No models reported yet.</td></tr>{% endfor %}</table></div>
+  <div><h3>Phone models ({{ devices.models|length }})</h3>
+    <div class="scroll" style="max-height:480px;overflow-y:auto"><table class="ledger"><thead><tr><th>Model</th><th>Phones</th></tr></thead>
+    {% for name, n in devices.models %}<tr><td>{{ name }}</td><td>{{ n }}</td></tr>{% else %}<tr><td colspan="2" class="muted">No models reported yet.</td></tr>{% endfor %}</table></div></div>
   <div><h3>Android versions</h3>
     <table class="ledger"><thead><tr><th>Version</th><th>Phones</th></tr></thead>
     {% for v, n in devices.versions %}<tr><td>{{ v }}</td><td>{{ n }}</td></tr>{% else %}<tr><td colspan="2" class="muted">No versions reported yet.</td></tr>{% endfor %}</table></div>
 </div>
-<p class="hint">{{ devices.known }} phone{{ '' if devices.known == 1 else 's' }} reported their details{% if devices.unknown %}; {{ devices.unknown }} connected before the details were collected or on an app that does not send them{% endif %}. Top 10 models shown.</p>
+<p class="hint">{{ devices.known }} phone{{ '' if devices.known == 1 else 's' }} reported their details{% if devices.unknown %}; {{ devices.unknown }} connected before the details were collected or on an app that does not send them{% endif %}.</p>
 {% else %}<p class="hint">Phone models and Android versions appear here once phones connect.</p>{% endif %}
 <p class="hint">A phone counts the moment its app connects (the same report that shows it under Online), and once per phone however many times it connects. A phone is one install of the app (a random id, not a phone number). Week starts on Monday, in East Africa Time. Phones are counted from the day this version of the panel started running.</p>
 
