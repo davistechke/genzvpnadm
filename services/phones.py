@@ -1,10 +1,12 @@
-"""How many different phones connected today, this week and ever (the admin Stats tab)."""
+"""Phone statistics for the admin panel: how many different phones connected today / this week / ever, and what kind of
+phones they are (model and Android version)."""
+import re
 from datetime import datetime, time as dtime, timedelta
 
 from flask import current_app
 from sqlalchemy import func
 
-from models import PhoneSeen, db, utcnow
+from models import PhoneInfo, PhoneSeen, db, utcnow
 
 
 def stats():
@@ -15,3 +17,74 @@ def stats():
     count = lambda since: db.session.query(func.count(PhoneSeen.device)).filter(PhoneSeen.last_connected >= since).scalar() or 0
     return {"today": count(start(today)), "week": count(start(today - timedelta(days=today.weekday()))),
             "total": db.session.query(func.count(PhoneSeen.device)).scalar() or 0}
+
+
+# ---------------------------------------------------------------- phone model and Android version
+SDK_TO_ANDROID = {21: "5.0", 22: "5.1", 23: "6", 24: "7.0", 25: "7.1", 26: "8.0", 27: "8.1", 28: "9", 29: "10", 30: "11",
+                  31: "12", 32: "12L", 33: "13", 34: "14", 35: "15", 36: "16"}
+
+# Android's own HTTP client says who it is: "Dalvik/2.1.0 (Linux; U; Android 13; SM-A135F Build/TP1A.220624.014)".
+# Used only when the app did not send the details itself (older app versions).
+_UA = re.compile(r"Android\s+([0-9][0-9.]*);\s*([^;)]*?)\s*(?:Build/|[;)])", re.I)
+
+
+def _text(value, limit):
+    return re.sub(r"[^\w .+\-/()]", "", str(value or "")).strip()[:limit]
+
+
+def clean_info(data, user_agent=""):
+    """Phone details from a presence report, made safe to store. Returns only the fields that were actually found, so a
+    later report without details never wipes what is already known."""
+    out = {"manufacturer": _text(data.get("manufacturer"), 40), "model": _text(data.get("model"), 60),
+           "android": re.sub(r"[^0-9A-Za-z.]", "", str(data.get("android") or ""))[:12]}
+    try:
+        sdk = int(data.get("sdk"))
+    except (TypeError, ValueError):
+        sdk = 0
+    out["sdk"] = sdk if 1 <= sdk <= 99 else 0
+    m = _UA.search(user_agent or "")
+    if m:
+        ua_model = _text(m.group(2), 60)
+        if not out["android"]:
+            out["android"] = m.group(1)[:12]
+        if not out["model"] and ua_model and ua_model.upper() != "K":   # "K" is what browsers send when hiding the model
+            out["model"] = ua_model
+    if not out["android"] and out["sdk"] in SDK_TO_ANDROID:
+        out["android"] = SDK_TO_ANDROID[out["sdk"]]
+    return {k: v for k, v in out.items() if v}
+
+
+def phone_name(manufacturer, model):
+    """'Samsung SM-A135F'. The maker is left out when the model already starts with it."""
+    manufacturer, model = (manufacturer or "").strip(), (model or "").strip()
+    if not model:
+        return manufacturer.title() if manufacturer else ""
+    if manufacturer and not model.lower().startswith(manufacturer.lower()):
+        return f"{manufacturer.title() if manufacturer.islower() or manufacturer.isupper() else manufacturer} {model}"
+    return model
+
+
+def android_label(android, sdk=0):
+    android = (android or "").strip() or SDK_TO_ANDROID.get(sdk or 0, "")
+    return f"Android {android}" if android else ""
+
+
+def _version_key(label):
+    nums = re.findall(r"\d+", label)
+    return tuple(int(n) for n in nums) or (0,)
+
+
+def breakdown(top=10):
+    """Which phones and Android versions the phones that ever connected use (from PhoneInfo)."""
+    rows = db.session.query(PhoneInfo.manufacturer, PhoneInfo.model, PhoneInfo.android, PhoneInfo.sdk).all()
+    models, versions = {}, {}
+    for maker, model, android, sdk in rows:
+        name, ver = phone_name(maker, model), android_label(android, sdk)
+        if name:
+            models[name] = models.get(name, 0) + 1
+        if ver:
+            versions[ver] = versions.get(ver, 0) + 1
+    total = db.session.query(func.count(PhoneSeen.device)).scalar() or 0
+    return {"models": sorted(models.items(), key=lambda kv: (-kv[1], kv[0]))[:top],
+            "versions": sorted(versions.items(), key=lambda kv: _version_key(kv[0]), reverse=True),
+            "known": len(rows), "unknown": max(total - len(rows), 0)}

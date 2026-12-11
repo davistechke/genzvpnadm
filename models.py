@@ -196,6 +196,19 @@ class PhoneSeen(db.Model):
     last_connected = db.Column(db.DateTime, default=utcnow, index=True)
 
 
+class PhoneInfo(db.Model):
+    """What kind of phone an app install is: maker, model and Android version, as the app reports them (or, for older
+    app versions, as read from the request's User-Agent). Its own table so existing databases pick it up without a
+    migration. Kept after the phone disconnects so the Stats tab can show which phones and Android versions are used."""
+    __tablename__ = "phone_info"
+    device = db.Column(db.String(64), primary_key=True)
+    manufacturer = db.Column(db.String(40), default="")
+    model = db.Column(db.String(60), default="")
+    android = db.Column(db.String(12), default="")       # e.g. "13"
+    sdk = db.Column(db.Integer, default=0)               # Android API level, e.g. 33
+    updated_at = db.Column(db.DateTime, default=utcnow)
+
+
 # ---------------------------------------------------------------- user requests
 REQUEST_KINDS = (("feature", "Feature request"), ("report", "Report a tweak that is not working"),
                  ("suggestion", "Suggestion"))

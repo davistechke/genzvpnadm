@@ -15,12 +15,13 @@
 {% if tab == 'tweaks' %}
 <p><a class="btn" href="{{ url_for('admin.tweak_form') }}">Add tweak</a></p>
 <div class="scroll"><table class="ledger">
-  <thead><tr><th>Tweak</th><th>Type</th><th>Host</th><th>Expires</th><th>State</th><th></th></tr></thead>
+  <thead><tr><th>Tweak</th><th>Type</th><th>Host</th><th>Online now</th><th>Expires</th><th>State</th><th></th></tr></thead>
   {% for t in tweaks %}
   <tr>
     <td><a href="{{ url_for('admin.tweak_form', sid=t.id) }}">{{ t.country_code | flag }} {{ t.name }}</a><br><span class="hint">{{ t.description }}</span></td>
     <td><span class="proto">{{ t.protocol }}</span>{% if t.cfg.get('dns') %}<br><span class="hint">DNS {{ t.cfg.get('dns') }}</span>{% endif %}</td>
     <td>{{ t.host }}{% if t.port %}:{{ t.cfg.get('form', {}).get('port_spec') or t.port }}{% endif %}</td>
+    <td>{% set n = online_by_tweak.get(t.id, 0) %}{% if n %}<b>{{ n }}</b>{% else %}<span class="muted">0</span>{% endif %}</td>
     <td>{{ t.expires_at.strftime('%d %b %Y') if t.expires_at else '–' }}</td>
     <td><span class="badge {{ 'on' if t.is_active else 'off' }}">{{ 'live' if t.is_active else 'hidden' }}</span></td>
     <td>
@@ -29,7 +30,7 @@
       <form class="inline" method="post" action="{{ url_for('admin.tweak_delete', sid=t.id) }}" data-confirm="Delete {{ t.name }}?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn danger small">Delete</button></form>
     </td>
   </tr>
-  {% else %}<tr><td colspan="6" class="muted">No tweaks yet. Add one, or paste many at once under Quick import.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="7" class="muted">No tweaks yet. Add one, or paste many at once under Quick import.</td></tr>{% endfor %}
 </table></div>
 
 {% elif tab == 'online' %}
@@ -38,14 +39,24 @@
   <div class="stat"><b>↓ {{ now_down | filesize }}</b><span class="muted">downloaded by people online now</span></div>
   <div class="stat"><b>↑ {{ now_up | filesize }}</b><span class="muted">uploaded by people online now</span></div>
   <div class="stat"><b>{{ (all_down + all_up) | filesize }}</b><span class="muted">all-time total (↓ {{ all_down | filesize }} · ↑ {{ all_up | filesize }})</span></div>
-  {% for name, n in per_tweak[:3] %}<div class="stat"><b>{{ n }}</b><span class="muted">{{ name }}</span></div>{% endfor %}
 </div>
 {% if online %}
+<h3>Connected by tweak</h3>
 <div class="scroll"><table class="ledger">
-  <thead><tr><th>Tweak</th><th>Phone IP</th><th>VPN IP</th><th>↓ Download</th><th>↑ Upload</th><th>Total</th><th>Connected for</th><th>App</th><th>Last seen</th><th>Device</th></tr></thead>
+  <thead><tr><th>Tweak</th><th>Phones online</th><th>Share</th></tr></thead>
+  {% for name, n, pct in per_tweak %}
+  <tr><td>{{ name }}</td><td><b>{{ n }}</b></td><td>{{ pct }}%</td></tr>
+  {% endfor %}
+</table></div>
+{% if online_android %}<p class="hint">Android versions online now: {% for v, n in online_android %}{{ v }} ({{ n }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+<h3>Phones</h3>
+<div class="scroll"><table class="ledger">
+  <thead><tr><th>Tweak</th><th>Phone</th><th>Android</th><th>Phone IP</th><th>VPN IP</th><th>↓ Download</th><th>↑ Upload</th><th>Total</th><th>Connected for</th><th>App</th><th>Last seen</th><th>Device</th></tr></thead>
   {% for o in online %}
   <tr>
     <td>{{ o.tweak }}</td>
+    <td>{{ o.phone or '–' }}</td>
+    <td>{{ o.android or '–' }}</td>
     <td><span class="code">{{ o.ip }}</span></td>
     <td>{% if o.exit_ip %}<span class="code">{{ o.exit_ip }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
     <td>{{ o.down | filesize }}</td>
@@ -59,7 +70,7 @@
   {% endfor %}
 </table></div>
 {% else %}<p class="muted">Nobody is connected right now.</p>{% endif %}
-<p class="hint">This page refreshes every 15 seconds. A phone counts as online while its app has reported in the last {{ 90 }} seconds, which it does every 30 seconds while the VPN is on. "Phone IP" is the phone's own address as its app reports it: its public address from before it connected, or its address on the carrier network when it had no internet. "VPN IP" is the address websites see through the tunnel. Records are removed when the user disconnects or after an hour of silence, and nothing about what people browse is collected.</p>
+<p class="hint">This page refreshes every 15 seconds. A phone counts as online while its app has reported in the last {{ online_seconds }} seconds, which it does every 30 seconds while the VPN is on. "Phone IP" is the phone's own address as its app reports it: its public address from before it connected, or its address on the carrier network when it had no internet. "VPN IP" is the address websites see through the tunnel. Records are removed when the user disconnects or after an hour of silence, and nothing about what people browse is collected.</p>
 
 {% elif tab == 'stats' %}
 <div class="stats">
@@ -67,6 +78,17 @@
   <div class="stat"><b>{{ st.week }}</b><span class="muted">phones connected this week</span></div>
   <div class="stat"><b>{{ st.total }}</b><span class="muted">phones connected all time</span></div>
 </div>
+{% if devices.known %}
+<div class="grid2">
+  <div><h3>Phone models</h3>
+    <table class="ledger"><thead><tr><th>Model</th><th>Phones</th></tr></thead>
+    {% for name, n in devices.models %}<tr><td>{{ name }}</td><td>{{ n }}</td></tr>{% else %}<tr><td colspan="2" class="muted">No models reported yet.</td></tr>{% endfor %}</table></div>
+  <div><h3>Android versions</h3>
+    <table class="ledger"><thead><tr><th>Version</th><th>Phones</th></tr></thead>
+    {% for v, n in devices.versions %}<tr><td>{{ v }}</td><td>{{ n }}</td></tr>{% else %}<tr><td colspan="2" class="muted">No versions reported yet.</td></tr>{% endfor %}</table></div>
+</div>
+<p class="hint">{{ devices.known }} phone{{ '' if devices.known == 1 else 's' }} reported their details{% if devices.unknown %}; {{ devices.unknown }} connected before the details were collected or on an app that does not send them{% endif %}. Top 10 models shown.</p>
+{% else %}<p class="hint">Phone models and Android versions appear here once phones connect.</p>{% endif %}
 <p class="hint">A phone counts the moment its app connects (the same report that shows it under Online), and once per phone however many times it connects. A phone is one install of the app (a random id, not a phone number). Week starts on Monday, in East Africa Time. Phones are counted from the day this version of the panel started running.</p>
 
 {% elif tab == 'app' %}

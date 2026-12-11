@@ -6,10 +6,11 @@ from datetime import timedelta
 
 from flask import Blueprint, Response, current_app, request
 
-from models import Presence, PhoneSeen, PresenceUsage, Tweak, current_rev, db, get_setting, set_setting, utcnow
+from models import PhoneInfo, Presence, PhoneSeen, PresenceUsage, Tweak, current_rev, db, get_setting, set_setting, utcnow
 from routes.common import record_failure, throttled
 from services.bundle import body_and_etag, build_bundle
 from services.lock import lock
+from services.phones import clean_info
 
 bp = Blueprint("api", __name__, url_prefix="/api/v1")
 
@@ -84,8 +85,8 @@ def _ip_or_blank(text):
 @bp.post("/presence")
 def presence():
     """The app calls this every 30 seconds while the VPN is connected, and once more with state "off" when it disconnects.
-    It tells the panel that this phone is online, on which tweak, and the address websites see. Nothing about
-    what the user does online is sent."""
+    It tells the panel that this phone is online, on which tweak, the address websites see, and the kind of
+    phone it is (optional "manufacturer", "model", "android" and "sdk"). Nothing about what the user does online is sent."""
     ip = request.remote_addr or ""
     data = request.get_json(silent=True) or {}
     device = str(data.get("device", ""))
@@ -94,7 +95,7 @@ def presence():
         return Response(status=400)
     # Reports arrive through the VPN, so many phones share one address (the VPN server's). Limit per phone, with a
     # generous limit per address on top to stop flooding.
-    for key, limit in ((f"presence:dev:{device}", 12), (f"presence:ip:{ip}", 600)):
+    for key, limit in ((f"presence:dev:{device}", 12), (f"presence:ip:{ip}", current_app.config["PRESENCE_IP_LIMIT"])):
         if throttled(key, limit=limit, window=60):
             current_app.logger.warning("presence: too many reports from %s (%s)", device[:6], ip)
             return Response(status=429)
@@ -134,6 +135,15 @@ def presence():
         db.session.add(PhoneSeen(device=device, first_connected=now, last_connected=now))
     else:
         seen.last_connected = now
+    info = clean_info(data, request.headers.get("User-Agent", ""))
+    if info:                                  # model and Android version, for the Online and Stats tabs
+        pi = db.session.get(PhoneInfo, device)
+        if pi is None:
+            pi = PhoneInfo(device=device)
+            db.session.add(pi)
+        for k, v in info.items():
+            setattr(pi, k, v)
+        pi.updated_at = now
     _record_usage(device, down, up, fresh)
     db.session.commit()
     return Response(status=204)

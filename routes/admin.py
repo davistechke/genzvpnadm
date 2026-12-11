@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 from flask import (Blueprint, Response, current_app, flash, redirect, render_template, request, session, url_for)
 
-from models import (REQUEST_KINDS, REQUEST_STATUSES, Ad, Admin, ApkRelease, Notice, Presence, PresenceUsage, Tweak,
+from models import (REQUEST_KINDS, REQUEST_STATUSES, Ad, Admin, ApkRelease, Notice, PhoneInfo, Presence, PresenceUsage, Tweak,
                     UserRequest, bump_rev, db, get_setting, set_setting, slugify, utcnow)
 from routes.common import (admin_required, check_csrf, clear_failures, current_admin, record_failure,
                            throttled)
@@ -89,18 +89,30 @@ def home():
     ctx["rev"] = get_setting("rev", "0")
     ctx["locked"] = bool(current_app.config["CONFIG_KEY"])
     cutoff = utcnow() - timedelta(seconds=current_app.config["ONLINE_SECONDS"])
-    ctx["online_count"] = Presence.query.filter(Presence.last_seen >= cutoff).count()
+    ctx["online_seconds"] = current_app.config["ONLINE_SECONDS"]
+    # One row per phone (the device id is the key), counted only while its app has reported within ONLINE_SECONDS.
+    online_rows = Presence.query.filter(Presence.last_seen >= cutoff).order_by(Presence.connected_at).all() \
+        if tab in ("tweaks", "online") else None
+    ctx["online_count"] = len(online_rows) if online_rows is not None else Presence.query.filter(Presence.last_seen >= cutoff).count()
     ctx["new_requests"] = UserRequest.query.filter_by(status="new").count()
+    if tab in ("tweaks", "online"):
+        by_tweak = {}
+        for r in online_rows:
+            by_tweak[r.tweak_id] = by_tweak.get(r.tweak_id, 0) + 1
+        ctx["online_by_tweak"] = by_tweak       # tweak id -> phones connected on it right now
     if tab == "online":
         now = utcnow()
-        rows = Presence.query.filter(Presence.last_seen >= cutoff).order_by(Presence.connected_at).all()
-        names = {t.id: t.name for t in Tweak.query.all()}
+        rows = online_rows
+        names = {t.id: t.name for t in ctx["tweaks"]}
         used = {u.device: u for u in PresenceUsage.query.all()}
+        info = {p.device: p for p in PhoneInfo.query.filter(PhoneInfo.device.in_([r.device for r in rows])).all()} if rows else {}
         ctx["online"] = [{
             "down": used[r.device].down if r.device in used else 0, "up": used[r.device].up if r.device in used else 0,
             "tweak": names.get(r.tweak_id) or r.tweak_name or "unknown", "ip": r.ip, "exit_ip": r.exit_ip,
             "version": r.app_version, "for": _ago(now - r.connected_at), "seen": int((now - r.last_seen).total_seconds()),
             "device": r.device[:6],
+            "phone": phones_service.phone_name(info[r.device].manufacturer, info[r.device].model) if r.device in info else "",
+            "android": phones_service.android_label(info[r.device].android, info[r.device].sdk) if r.device in info else "",
         } for r in rows]
         ctx["now_down"] = sum(o["down"] for o in ctx["online"])
         ctx["now_up"] = sum(o["up"] for o in ctx["online"])
@@ -109,9 +121,17 @@ def home():
         per = {}
         for o in ctx["online"]:
             per[o["tweak"]] = per.get(o["tweak"], 0) + 1
-        ctx["per_tweak"] = sorted(per.items(), key=lambda kv: -kv[1])
+        total = len(ctx["online"]) or 1
+        # every tweak that has someone connected, busiest first
+        ctx["per_tweak"] = [(name, n, round(n * 100 / total)) for name, n in sorted(per.items(), key=lambda kv: (-kv[1], kv[0]))]
+        android = {}
+        for o in ctx["online"]:
+            if o["android"]:
+                android[o["android"]] = android.get(o["android"], 0) + 1
+        ctx["online_android"] = sorted(android.items(), key=lambda kv: -kv[1])
     if tab == "stats":
         ctx["st"] = phones_service.stats()
+        ctx["devices"] = phones_service.breakdown()
     if tab == "app":
         ctx["releases"] = ApkRelease.query.order_by(ApkRelease.created_at.desc(), ApkRelease.id.desc()).all()
         ctx["st"] = apk_service.stats()
