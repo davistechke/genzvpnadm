@@ -10,6 +10,7 @@ from routes.common import (admin_required, check_csrf, clear_failures, current_a
                            throttled)
 from services import apk as apk_service
 from services import phones as phones_service
+from services import health as health_service
 from services import links
 from services.bundle import FORMAT, build_bundle, import_bundle
 from services.lock import is_locked, lock, unlock
@@ -129,6 +130,8 @@ def home():
             if o["android"]:
                 android[o["android"]] = android.get(o["android"], 0) + 1
         ctx["online_android"] = sorted(android.items(), key=lambda kv: -kv[1])
+    if tab == "health":
+        ctx["hl"] = health_service.stats()
     if tab == "stats":
         ctx["st"] = phones_service.stats()
         ctx["devices"] = phones_service.breakdown()

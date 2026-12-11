@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from flask import Blueprint, Response, current_app, request
 
-from models import PhoneInfo, Presence, PhoneSeen, PresenceUsage, Tweak, current_rev, db, get_setting, set_setting, utcnow
+from models import PhoneInfo, Presence, TweakAttempt, PhoneSeen, PresenceUsage, Tweak, current_rev, db, get_setting, set_setting, utcnow
 from routes.common import record_failure, throttled
 from services.bundle import body_and_etag, build_bundle
 from services.lock import lock
@@ -148,3 +148,40 @@ def presence():
     db.session.commit()
     return Response(status=204)
 
+
+
+@bp.post("/attempt")
+def attempt():
+    """The app calls this once after every connection attempt: which tweak, whether it worked, how long it took and, when
+    it failed, a short reason (e.g. "timeout", "auth failed"). It feeds the panel's Health tab. Nothing about what the
+    user does online is sent."""
+    ip = request.remote_addr or ""
+    data = request.get_json(silent=True) or {}
+    device = str(data.get("device", ""))
+    if not re.fullmatch(r"[0-9a-f-]{16,64}", device):
+        return Response(status=400)
+    for key, limit in ((f"attempt:dev:{device}", 30), (f"attempt:ip:{ip}", current_app.config["PRESENCE_IP_LIMIT"])):
+        if throttled(key, limit=limit, window=60):
+            return Response(status=429)
+        record_failure(key)
+    try:
+        tweak_id = int(data.get("tweak"))
+    except (TypeError, ValueError):
+        tweak_id = None
+    tweak = db.session.get(Tweak, tweak_id) if tweak_id else None
+    if tweak is None:
+        return Response(status=204)          # a tweak that no longer exists tells us nothing useful
+    try:
+        ms = max(0, min(int(data.get("ms")), 600_000))
+    except (TypeError, ValueError):
+        ms = 0
+    ok = data.get("ok") is True
+    reason = "" if ok else re.sub(r"[^\w .:/\-]", "", str(data.get("reason") or ""))[:60].strip().lower() or "unknown"
+    now = utcnow()
+    db.session.add(TweakAttempt(tweak_id=tweak.id, tweak_name=tweak.name[:80], device=device, ok=ok, ms=ms, reason=reason,
+                                created_at=now))
+    if throttled("attempt:purge", limit=1, window=3600) is False:       # at most once an hour per worker
+        record_failure("attempt:purge")
+        TweakAttempt.query.filter(TweakAttempt.created_at < now - timedelta(days=current_app.config["ATTEMPT_KEEP_DAYS"])).delete()
+    db.session.commit()
+    return Response(status=204)

@@ -130,3 +130,40 @@ def test_stats_lists_every_model_not_just_the_top_ten(app):
     online = admin.get("/admin/?tab=online").get_data(as_text=True)
     for i in range(14):
         assert f"PHONE-{i:02d}" in stats and f"PHONE-{i:02d}" in online
+
+
+# ---------------------------------------------------------------- tweak health
+def attempt(device, tweak, ok, ms=1500, reason=""):
+    return report.client.post("/api/v1/attempt", json={"device": device, "tweak": tweak, "ok": ok, "ms": ms, "reason": reason})
+
+
+def test_health_tab_ranks_tweaks_by_how_often_they_connect(app):
+    good, bad, quiet = add_tweaks(app, "GOOD ONE", "BROKEN ONE", "QUIET ONE")
+    report.client = app.test_client()
+    for i in range(10):
+        assert attempt(f"{i:032x}", good, True, ms=2000).status_code == 204
+    for i in range(8):
+        attempt(f"{i:032x}", bad, i < 2, reason="" if i < 2 else "Timeout")
+    attempt("f" * 32, quiet, False, reason="auth failed")
+    assert attempt("not valid!", good, True).status_code == 400
+    assert attempt("a" * 32, 99999, True).status_code == 204            # unknown tweak: ignored
+    page = login(app).get("/admin/?tab=health").get_data(as_text=True)
+    assert re.search(r"<b>19</b><span class=\"muted\">connection attempts today", page)
+    assert page.index("BROKEN ONE") < page.index("QUIET ONE") < page.index("GOOD ONE")      # worst first
+    assert re.search(r"BROKEN ONE</td>\s*<td><span class=\"badge off\">failing", page)
+    assert re.search(r"GOOD ONE</td>\s*<td><span class=\"badge on\">good", page)
+    assert "timeout (6)" in page and "2.0s" in page
+
+
+def test_health_attempts_are_limited_per_phone_and_old_ones_expire(app):
+    (t,) = add_tweaks(app, "T")
+    report.client = app.test_client()
+    codes = [attempt("e" * 32, t, True).status_code for _ in range(32)]
+    assert codes[:30] == [204] * 30 and 429 in codes[30:]
+    from datetime import timedelta
+    from models import TweakAttempt, utcnow
+    with app.app_context():
+        TweakAttempt.query.update({"created_at": utcnow() - timedelta(days=60)})
+        db.session.commit()
+    page = login(app).get("/admin/?tab=health").get_data(as_text=True)
+    assert "No connection attempts yet" in page

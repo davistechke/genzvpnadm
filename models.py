@@ -209,6 +209,20 @@ class PhoneInfo(db.Model):
     updated_at = db.Column(db.DateTime, default=utcnow)
 
 
+class TweakAttempt(db.Model):
+    """One connection attempt as the app reports it: which tweak, did it work, how long it took, and a short reason when
+    it failed. Nothing about what the user does online. Old rows are purged after ATTEMPT_KEEP_DAYS."""
+    __tablename__ = "tweak_attempts"
+    id = db.Column(db.Integer, primary_key=True)
+    tweak_id = db.Column(db.Integer, index=True)
+    tweak_name = db.Column(db.String(80), default="")
+    device = db.Column(db.String(64), default="")        # the app's random id, only to count different phones
+    ok = db.Column(db.Boolean, nullable=False, default=False)
+    ms = db.Column(db.Integer, default=0)                # time from tapping Start to connected (or to giving up)
+    reason = db.Column(db.String(60), default="")
+    created_at = db.Column(db.DateTime, default=utcnow, index=True)
+
+
 # ---------------------------------------------------------------- user requests
 REQUEST_KINDS = (("feature", "Feature request"), ("report", "Report a tweak that is not working"),
                  ("suggestion", "Suggestion"))

@@ -7,7 +7,7 @@
 {% block head %}{% if tab == 'online' %}<meta http-equiv="refresh" content="15">{% endif %}{% endblock %}
 {% block content %}
 <div class="tabs">
-  {% for t, label in [('tweaks','Tweaks'),('online','Online (' ~ online_count ~ ')'),('stats','Stats'),('app','App (APK)'),('requests','Requests' ~ (' (' ~ new_requests ~ ')' if new_requests else '')),('notices','Notifications'),('ads','Ads'),('import','Quick import'),('backup','Backup & share'),('settings','Settings')] %}
+  {% for t, label in [('tweaks','Tweaks'),('online','Online (' ~ online_count ~ ')'),('health','Health'),('stats','Stats'),('app','App (APK)'),('requests','Requests' ~ (' (' ~ new_requests ~ ')' if new_requests else '')),('notices','Notifications'),('ads','Ads'),('import','Quick import'),('backup','Backup & share'),('settings','Settings')] %}
   <a href="{{ url_for('admin.home', tab=t) }}" class="{{ 'on' if tab == t }}">{{ label }}</a>
   {% endfor %}
 </div>
@@ -71,6 +71,31 @@
 </table></div>
 {% else %}<p class="muted">Nobody is connected right now.</p>{% endif %}
 <p class="hint">This page refreshes every 15 seconds. A phone counts as online while its app has reported in the last {{ online_seconds }} seconds, which it does every 30 seconds while the VPN is on. "Phone IP" is the phone's own address as its app reports it: its public address from before it connected, or its address on the carrier network when it had no internet. "VPN IP" is the address websites see through the tunnel. Records are removed when the user disconnects or after an hour of silence, and nothing about what people browse is collected.</p>
+
+{% elif tab == 'health' %}
+<div class="stats">
+  <div class="stat"><b>{{ hl.attempts_today }}</b><span class="muted">connection attempts today</span></div>
+  <div class="stat"><b>{{ hl.ok_pct_today }}%</b><span class="muted">connected successfully today</span></div>
+  <div class="stat"><b>{{ hl.phones_today }}</b><span class="muted">phones that tried today</span></div>
+</div>
+<h3>Tweaks, worst first</h3>
+{% if hl.rows %}
+<div class="scroll"><table class="ledger">
+  <thead><tr><th>Tweak</th><th>Status</th><th>Today</th><th>Last 7 days</th><th>Phones</th><th>Avg connect time</th><th>Most common failure</th></tr></thead>
+  {% for r in hl.rows %}
+  <tr>
+    <td>{{ r.name }}</td>
+    <td><span class="badge {{ 'on' if r.verdict == 'good' else ('pending' if r.verdict in ('shaky', 'quiet') else 'off') }}">{{ r.verdict }}</span></td>
+    <td>{% if r.today %}<b>{{ r.today_pct }}%</b> <span class="muted">of {{ r.today }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
+    <td><b>{{ r.week_pct }}%</b> <span class="muted">of {{ r.week }}</span></td>
+    <td>{{ r.phones }}</td>
+    <td>{{ (r.avg_s ~ 's') if r.avg_s else '–' }}</td>
+    <td>{{ r.reason or '–' }}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% else %}<p class="muted">No connection attempts yet. They appear once phones running the updated app try to connect.</p>{% endif %}
+<p class="hint">Each time a phone taps Start, its app reports which tweak it tried, whether it connected, how long that took and a short reason if it failed. Nothing about what people browse is sent. "failing" means under 50% worked today, "shaky" under 80%, "quiet" means fewer than 5 attempts today, too few to judge. The most common failure covers the last 7 days. History is kept for 35 days.</p>
 
 {% elif tab == 'stats' %}
 <div class="stats">
