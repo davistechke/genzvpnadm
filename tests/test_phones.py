@@ -65,6 +65,18 @@ def report(device, tweak=None, headers=None, **body):
                   headers=headers or {})
 
 
+def test_phones_connected_through_their_own_proxy_are_counted_online(app):
+    (a,) = add_tweaks(app, "AIRTEL CAP")
+    report.client = app.test_client()
+    report("a" * 32, a, model="SM-A135F")
+    report("b" * 32, -3, model="TECNO KF6m", exit_ip="")        # connected through a proxy the user added
+    admin = login(app)
+    page = admin.get("/admin/?tab=online").get_data(as_text=True)
+    assert "Online (2)" in page and "My own proxy" in page and "AIRTEL CAP" in page
+    report.client.post("/api/v1/presence", json={"device": "b" * 32, "state": "off"})
+    assert "Online (1)" in admin.get("/admin/?tab=online").get_data(as_text=True)
+
+
 def test_online_tab_shows_phone_model_android_and_every_connected_tweak(app):
     a, b, unused = add_tweaks(app, "AIRTEL CAP", "SAFARICOM FREE", "NOBODY HERE")
     report.client = app.test_client()

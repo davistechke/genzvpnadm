@@ -82,6 +82,9 @@ def _ip_or_blank(text):
         return ""
 
 
+OWN_PROXY_ID = -3   # what the app sends as the tweak when the user connects through a proxy they added themselves
+
+
 @bp.post("/presence")
 def presence():
     """The app calls this every 30 seconds while the VPN is connected, and once more with state "off" when it disconnects.
@@ -125,7 +128,8 @@ def presence():
         db.session.add(row)
     if fresh:
         row.connected_at = now
-    row.tweak_id, row.tweak_name = tweak_id, (tweak.name if tweak else "")[:80]
+    # A phone connected through its owner's own proxy (id -3) is counted online like any other; nothing about the proxy is sent.
+    row.tweak_id, row.tweak_name = tweak_id, ("My own proxy" if tweak_id == OWN_PROXY_ID else (tweak.name if tweak else ""))[:80]
     # The phone's own address as the app reports it (its public address from before connecting, or its carrier-network
     # address). The request itself comes through the VPN, so the address the server sees is the VPN's, not the phone's.
     row.ip, row.exit_ip = (_ip_or_blank(data.get("phone_ip", "")) or ip)[:64], _ip_or_blank(data.get("exit_ip", ""))
