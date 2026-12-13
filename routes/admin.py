@@ -10,7 +10,6 @@ from routes.common import (admin_required, check_csrf, clear_failures, current_a
                            throttled)
 from services import apk as apk_service
 from services import phones as phones_service
-from services import health as health_service
 from services import links
 from services.bundle import FORMAT, build_bundle, import_bundle
 from services.lock import is_locked, lock, unlock
@@ -130,8 +129,6 @@ def home():
             if o["android"]:
                 android[o["android"]] = android.get(o["android"], 0) + 1
         ctx["online_android"] = sorted(android.items(), key=lambda kv: -kv[1])
-    if tab == "health":
-        ctx["hl"] = health_service.stats()
     if tab == "stats":
         ctx["st"] = phones_service.stats()
         ctx["devices"] = phones_service.breakdown()
@@ -462,7 +459,7 @@ def notice_add():
         db.session.add(Notice(title=title, message=message))
         bump_rev()
         db.session.commit()
-        flash("Sent. Phones get it as a push notification: at once if connected, otherwise within about 15 minutes.", "ok")
+        flash("Sent. Phones with internet get it as a push notification within seconds, even when not connected to the VPN.", "ok")
     return redirect(url_for("admin.home", tab="notices"))
 
 
@@ -501,7 +498,7 @@ def ad_add():
                               link_url=link, button=f.get("button", "").strip()[:30]))
             bump_rev()
             db.session.commit()
-            flash("Ad posted. Users see it after they tap Update.", "ok")
+            flash("Ad posted. Phones with internet get it as a push notification within seconds, even when not connected to the VPN.", "ok")
     return redirect(url_for("admin.home", tab="ads"))
 
 

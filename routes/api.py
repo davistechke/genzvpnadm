@@ -177,9 +177,13 @@ def attempt():
         ms = 0
     ok = data.get("ok") is True
     reason = "" if ok else re.sub(r"[^\w .:/\-]", "", str(data.get("reason") or ""))[:60].strip().lower() or "unknown"
+    try:        # a report the phone kept until it could get through says how old it is
+        age = max(0, min(int(data.get("age")), 7 * 86400))
+    except (TypeError, ValueError):
+        age = 0
     now = utcnow()
     db.session.add(TweakAttempt(tweak_id=tweak.id, tweak_name=tweak.name[:80], device=device, ok=ok, ms=ms, reason=reason,
-                                created_at=now))
+                                created_at=now - timedelta(seconds=age)))
     if throttled("attempt:purge", limit=1, window=3600) is False:       # at most once an hour per worker
         record_failure("attempt:purge")
         TweakAttempt.query.filter(TweakAttempt.created_at < now - timedelta(days=current_app.config["ATTEMPT_KEEP_DAYS"])).delete()
