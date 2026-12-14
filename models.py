@@ -72,6 +72,25 @@ class Ad(db.Model):
     created_at = db.Column(db.DateTime, default=utcnow)
 
 
+class FreeProxy(db.Model):
+    """A free proxy the admin posts. Every phone can list these in the app's Proxy screen and use one with a tap.
+
+    These are public on purpose (anyone with the app sees them), so never put a private, paid proxy here.
+    """
+    __tablename__ = "free_proxies"
+    id = db.Column(db.Integer, primary_key=True)
+    kind = db.Column(db.String(8), nullable=False, default="socks5")   # socks4 | socks5 | http | https
+    host = db.Column(db.String(255), nullable=False)
+    port = db.Column(db.Integer, nullable=False)
+    username = db.Column(db.String(120), default="")
+    password = db.Column(db.String(120), default="")
+    name = db.Column(db.String(80), default="")
+    country_code = db.Column(db.String(2), default="")
+    note = db.Column(db.String(200), default="")
+    is_active = db.Column(db.Boolean, default=True, nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow)
+
+
 class Notice(db.Model):
     """A message the admin posts; shows up in the app's Notifications screen."""
     __tablename__ = "notices"

@@ -4,13 +4,14 @@ from datetime import datetime, timedelta
 
 from flask import (Blueprint, Response, current_app, flash, redirect, render_template, request, session, url_for)
 
-from models import (REQUEST_KINDS, REQUEST_STATUSES, Ad, Admin, ApkRelease, Notice, PhoneInfo, Presence, PresenceUsage, Tweak,
+from models import (REQUEST_KINDS, REQUEST_STATUSES, Ad, Admin, ApkRelease, FreeProxy, Notice, PhoneInfo, Presence, PresenceUsage, Tweak,
                     UserRequest, bump_rev, db, get_setting, set_setting, slugify, utcnow)
 from routes.common import (admin_required, check_csrf, clear_failures, current_admin, record_failure,
                            throttled)
 from services import apk as apk_service
 from services import phones as phones_service
 from services import links
+from services import proxies as proxy_service
 from services.bundle import FORMAT, build_bundle, import_bundle
 from services.lock import is_locked, lock, unlock
 
@@ -86,6 +87,9 @@ def home():
     ctx["channel_url"] = get_setting("channel_url", "")
     ctx["notices"] = Notice.query.order_by(Notice.id.desc()).limit(50).all()
     ctx["ads"] = Ad.query.order_by(Ad.id.desc()).limit(50).all()
+    if tab == "proxies":
+        ctx["free_proxies"] = FreeProxy.query.order_by(FreeProxy.id.desc()).limit(300).all()
+        ctx["proxy_kinds"] = [(k, proxy_service.LABELS[k]) for k in proxy_service.KINDS]
     ctx["rev"] = get_setting("rev", "0")
     ctx["locked"] = bool(current_app.config["CONFIG_KEY"])
     cutoff = utcnow() - timedelta(seconds=current_app.config["ONLINE_SECONDS"])
@@ -459,7 +463,7 @@ def notice_add():
         db.session.add(Notice(title=title, message=message))
         bump_rev()
         db.session.commit()
-        flash("Sent. Phones with internet get it as a push notification within seconds, even when not connected to the VPN.", "ok")
+        flash("Sent. Phones with internet get it as a notification within about 10 minutes (usually sooner), even when the app is closed.", "ok")
     return redirect(url_for("admin.home", tab="notices"))
 
 
@@ -498,7 +502,7 @@ def ad_add():
                               link_url=link, button=f.get("button", "").strip()[:30]))
             bump_rev()
             db.session.commit()
-            flash("Ad posted. Phones with internet get it as a push notification within seconds, even when not connected to the VPN.", "ok")
+            flash("Ad posted. Phones with internet get it as a notification within about 10 minutes (usually sooner), even when the app is closed.", "ok")
     return redirect(url_for("admin.home", tab="ads"))
 
 
@@ -522,6 +526,69 @@ def ad_delete(aid):
         bump_rev()
         db.session.commit()
     return redirect(url_for("admin.home", tab="ads"))
+
+
+# ------------------------------------------------------------------ free proxies shown in the app
+
+@bp.post("/proxies")
+@admin_required
+def proxy_add():
+    """Post one proxy or a whole pasted list (one per line). Phones list them in their Proxy screen."""
+    f = request.form
+    found, bad = proxy_service.parse_many(f.get("lines", ""), f.get("kind", "socks5"))
+    if not found:
+        flash("Paste at least one proxy, for example 1.2.3.4:1080 (one per line).", "error")
+        return redirect(url_for("admin.home", tab="proxies"))
+    name, note = f.get("name", "").strip()[:80], f.get("note", "").strip()[:200]
+    country = re.sub(r"[^A-Za-z]", "", f.get("country", ""))[:2].upper()
+    have = {(p.kind, p.host.lower(), p.port, p.username or "") for p in FreeProxy.query.all()}
+    added = 0
+    for p in found:
+        if (p["kind"], p["host"].lower(), p["port"], p["username"]) in have:
+            continue
+        db.session.add(FreeProxy(kind=p["kind"], host=p["host"], port=p["port"], username=p["username"],
+                                 password=p["password"], name=name if len(found) == 1 else "", country_code=country,
+                                 note=note))
+        added += 1
+    db.session.commit()
+    msg = f"Posted {added} free prox{'y' if added == 1 else 'ies'}."
+    if len(found) - added:
+        msg += f" {len(found) - added} already in the list."
+    if bad:
+        msg += f" {bad} line{'s' if bad != 1 else ''} could not be read and {'were' if bad != 1 else 'was'} skipped."
+    flash(msg + " Phones see them the next time they open the Proxy screen.", "ok" if added else "error")
+    return redirect(url_for("admin.home", tab="proxies"))
+
+
+@bp.post("/proxies/<int:pid>/toggle")
+@admin_required
+def proxy_toggle(pid):
+    p = db.session.get(FreeProxy, pid)
+    if p:
+        p.is_active = not p.is_active
+        db.session.commit()
+    return redirect(url_for("admin.home", tab="proxies"))
+
+
+@bp.post("/proxies/<int:pid>/delete")
+@admin_required
+def proxy_delete(pid):
+    p = db.session.get(FreeProxy, pid)
+    if p:
+        db.session.delete(p)
+        db.session.commit()
+    return redirect(url_for("admin.home", tab="proxies"))
+
+
+@bp.post("/proxies/clear")
+@admin_required
+def proxy_clear():
+    """Remove every hidden proxy, or all of them."""
+    q = FreeProxy.query if request.form.get("which") == "all" else FreeProxy.query.filter_by(is_active=False)
+    n = q.delete()
+    db.session.commit()
+    flash(f"Deleted {n} prox{'y' if n == 1 else 'ies'}.", "ok")
+    return redirect(url_for("admin.home", tab="proxies"))
 
 
 # ------------------------------------------------------------------ the Android app (APK)

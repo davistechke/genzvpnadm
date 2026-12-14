@@ -7,7 +7,7 @@
 {% block head %}{% if tab == 'online' %}<meta http-equiv="refresh" content="15">{% endif %}{% endblock %}
 {% block content %}
 <div class="tabs">
-  {% for t, label in [('tweaks','Tweaks'),('online','Online (' ~ online_count ~ ')'),('stats','Stats'),('app','App (APK)'),('requests','Requests' ~ (' (' ~ new_requests ~ ')' if new_requests else '')),('notices','Notifications'),('ads','Ads'),('import','Quick import'),('backup','Backup & share'),('settings','Settings')] %}
+  {% for t, label in [('tweaks','Tweaks'),('online','Online (' ~ online_count ~ ')'),('stats','Stats'),('app','App (APK)'),('requests','Requests' ~ (' (' ~ new_requests ~ ')' if new_requests else '')),('notices','Notifications'),('ads','Ads'),('proxies','Free proxies'),('import','Quick import'),('backup','Backup & share'),('settings','Settings')] %}
   <a href="{{ url_for('admin.home', tab=t) }}" class="{{ 'on' if tab == t }}">{{ label }}</a>
   {% endfor %}
 </div>
@@ -184,7 +184,7 @@
     <label>Title</label><input name="title" maxlength="80" placeholder="New Kenya tweak" required>
     <label>Message</label><textarea name="message" rows="4" maxlength="1000" placeholder="Details users should know"></textarea>
     <p><button class="btn">Send</button></p>
-    <p class="hint">Phones show it as a push notification (at once while connected, otherwise within about 15 minutes, if the phone has internet) and keep it in the app's Notifications screen.</p>
+    <p class="hint">Phones with internet show it as a notification within about 10 minutes (usually sooner), even when the app is closed, and keep it in the app's Notifications screen.</p>
   </form>
 </div>
 <div class="scroll"><table class="ledger">
@@ -218,6 +218,37 @@
           <form class="inline" method="post" action="{{ url_for('admin.ad_delete', aid=a.id) }}" data-confirm="Delete this ad?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn danger small">Delete</button></form></td></tr>
   {% else %}<tr><td colspan="4" class="muted">No ads yet.</td></tr>{% endfor %}
 </table></div>
+
+{% elif tab == 'proxies' %}
+<div class="panel">
+  <h3>Post free proxies for the app</h3>
+  <form method="post" action="{{ url_for('admin.proxy_add') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Proxies (one per line)</label>
+    <textarea name="lines" rows="6" placeholder="1.2.3.4:1080&#10;socks4://5.6.7.8:4145&#10;user:pass@9.9.9.9:8080&#10;http://10.1.1.1:3128" required></textarea>
+    <label>Type for lines that do not say</label>
+    <select name="kind">{% for k, label in proxy_kinds %}<option value="{{ k }}" {{ 'selected' if k == 'socks5' }}>{{ label }}</option>{% endfor %}</select>
+    <label>Name (optional, used when you post a single proxy)</label><input name="name" maxlength="80" placeholder="Kenya fast">
+    <label>Country code (optional)</label><input name="country" maxlength="2" placeholder="KE">
+    <label>Note (optional)</label><input name="note" maxlength="200" placeholder="Good for browsing">
+    <p><button class="btn">Post proxies</button></p>
+    <p class="hint">Phones list these on the Proxy screen under "Free proxies" and use one with a tap. Accepted lines: host:port, host:port:user:pass, user:pass@host:port, each with an optional socks4:// socks5:// http:// or https:// in front. Everyone with the app can see what you post here, so never add a private or paid proxy. Free proxies die often: hide or delete the ones that stop working.</p>
+  </form>
+</div>
+<div class="scroll"><table class="ledger">
+  <thead><tr><th>Added</th><th>Proxy</th><th>Status</th><th></th></tr></thead>
+  {% for p in free_proxies %}
+  <tr><td>{{ p.created_at.strftime('%d %b %Y') }}</td>
+      <td><strong>{{ p.name or (p.host ~ ':' ~ p.port) }}</strong> <span class="badge">{{ {'socks4':'SOCKS4','socks5':'SOCKS5','http':'HTTP','https':'HTTPS'}[p.kind] }}</span>{% if p.country_code %} <span class="hint">{{ p.country_code }}</span>{% endif %}<br>
+          <span class="hint">{{ p.host }}:{{ p.port }}{% if p.username %} · login required{% endif %}{% if p.note %} · {{ p.note }}{% endif %}</span></td>
+      <td><span class="badge {{ 'on' if p.is_active else 'off' }}">{{ 'live' if p.is_active else 'hidden' }}</span></td>
+      <td><form class="inline" method="post" action="{{ url_for('admin.proxy_toggle', pid=p.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost small">{{ 'Hide' if p.is_active else 'Show' }}</button></form>
+          <form class="inline" method="post" action="{{ url_for('admin.proxy_delete', pid=p.id) }}" data-confirm="Delete this proxy?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn danger small">Delete</button></form></td></tr>
+  {% else %}<tr><td colspan="4" class="muted">No free proxies yet.</td></tr>{% endfor %}
+</table></div>
+{% if free_proxies %}
+<form class="inline" method="post" action="{{ url_for('admin.proxy_clear') }}" data-confirm="Delete every hidden proxy?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="which" value="hidden"><button class="btn ghost small">Delete hidden ones</button></form>
+<form class="inline" method="post" action="{{ url_for('admin.proxy_clear') }}" data-confirm="Delete ALL free proxies?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="which" value="all"><button class="btn danger small">Delete all</button></form>
+{% endif %}
 
 {% elif tab == 'import' %}
 <div class="panel">
