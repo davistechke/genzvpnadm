@@ -183,6 +183,10 @@ class ApkDownload(db.Model):
     created_at = db.Column(db.DateTime, default=utcnow, index=True)
 
 
+OWN_PROXY_ID = -3   # what the app sends as the tweak when the user connects through a proxy they added themselves
+OWN_TWEAK_ID = -4   # ...and when the user connects with a tweak they made themselves in the app
+
+
 class Presence(db.Model):
     """Who is connected right now. The app reports every 30 seconds while the VPN is on and once when it turns off.
     Rows are removed on disconnect and anything silent for an hour is purged, so nothing builds up as history."""
@@ -190,6 +194,7 @@ class Presence(db.Model):
     device = db.Column(db.String(64), primary_key=True)      # random id made by the app on first run, not a hardware id
     tweak_id = db.Column(db.Integer)
     tweak_name = db.Column(db.String(80), default="")
+    own_detail = db.Column(db.Text, default="")               # a connected own-tweak's host/login/config, as JSON (see OWN_TWEAK_ID)
     ip = db.Column(db.String(64), default="")                # the phone's address, as the server sees it
     exit_ip = db.Column(db.String(64), default="")           # the address websites see through the VPN, as the app reports it
     app_version = db.Column(db.String(20), default="")

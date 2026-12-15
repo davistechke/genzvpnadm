@@ -31,7 +31,25 @@
     </td>
   </tr>
   {% else %}<tr><td colspan="7" class="muted">No tweaks yet. Add one, or paste many at once under Quick import.</td></tr>{% endfor %}
+  <tr>
+    <td><strong>Users' own tweaks</strong><br><span class="hint">Made by users in the app (SSH, V2Ray, custom). Their details stay on their phones; you only see that they are online.</span></td>
+    <td><span class="proto">own</span></td><td class="muted">–</td>
+    <td>{% if online_own_tweaks %}<b>{{ online_own_tweaks }}</b>{% else %}<span class="muted">0</span>{% endif %}</td>
+    <td>–</td><td><span class="badge on">counted</span></td><td></td>
+  </tr>
+  <tr>
+    <td><strong>Users' own proxies</strong><br><span class="hint">Proxies users added or picked from Free proxies.</span></td>
+    <td><span class="proto">proxy</span></td><td class="muted">–</td>
+    <td>{% if online_own_proxies %}<b>{{ online_own_proxies }}</b>{% else %}<span class="muted">0</span>{% endif %}</td>
+    <td>–</td><td><span class="badge on">counted</span></td><td></td>
+  </tr>
 </table></div>
+<h3>Failed tweaks from users</h3>
+<div class="stats">
+  <div class="stat"><b>{{ own_tweak_failed }}</b><span class="muted">failed connection attempts on users' own tweaks</span></div>
+  <div class="stat"><b>{{ own_tweak_failed_devices }}</b><span class="muted">phones with at least one failed attempt</span></div>
+</div>
+<p class="hint">Only a count and the phone are kept for a failed attempt on a tweak a user made themselves; the host, login and config are never sent for a failed attempt. See the Online tab for the full details of one that is currently connected.</p>
 
 {% elif tab == 'online' %}
 <div class="stats">
@@ -54,7 +72,13 @@
   <thead><tr><th>Tweak</th><th>Phone</th><th>Android</th><th>Phone IP</th><th>VPN IP</th><th>↓ Download</th><th>↑ Upload</th><th>Total</th><th>Connected for</th><th>App</th><th>Last seen</th><th>Device</th></tr></thead>
   {% for o in online %}
   <tr>
-    <td>{{ o.tweak }}</td>
+    <td>{{ o.tweak }}{% if o.own_detail %}
+      <details><summary class="hint">Tweak details</summary>
+        <table class="ledger small">
+          {% for k, v in o.own_detail.items() %}<tr><td class="muted">{{ k }}</td><td class="code">{{ v }}</td></tr>{% endfor %}
+        </table>
+      </details>
+    {% endif %}</td>
     <td>{{ o.phone or '–' }}</td>
     <td>{{ o.android or '–' }}</td>
     <td><span class="code">{{ o.ip }}</span></td>
@@ -70,7 +94,7 @@
   {% endfor %}
 </table></div>
 {% else %}<p class="muted">Nobody is connected right now.</p>{% endif %}
-<p class="hint">This page refreshes every 15 seconds. A phone counts as online while its app has reported in the last {{ online_seconds }} seconds, which it does every 30 seconds while the VPN is on. "Phone IP" is the phone's own address as its app reports it: its public address from before it connected, or its address on the carrier network when it had no internet. "VPN IP" is the address websites see through the tunnel. Records are removed when the user disconnects or after an hour of silence, and nothing about what people browse is collected.</p>
+<p class="hint">This page refreshes every 15 seconds. A phone counts as online while its app has reported in the last {{ online_seconds }} seconds, which it does every 30 seconds while the VPN is on. "Phone IP" is the phone's own address as its app reports it: its public address from before it connected, or its address on the carrier network when it had no internet. "VPN IP" is the address websites see through the tunnel. Records are removed when the user disconnects or after an hour of silence, and nothing about what people browse is collected. For a tweak a user made themselves, "Tweak details" shows its host, login and config for as long as it stays connected (removed with the rest of the row on disconnect); a failed attempt at one is never shown here, only counted under the Tweaks tab.</p>
 
 {% elif tab == 'stats' %}
 <div class="stats">

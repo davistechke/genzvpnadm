@@ -72,10 +72,17 @@ def create_app(overrides=None):
     def first_start():
         db.create_all()
         # The Free apps feature was removed: clear its old tables (and the app files stored in them) from older databases.
-        from sqlalchemy import text
+        from sqlalchemy import inspect, text
         for table in ("free_app_chunks", "free_app_downloads", "free_apps", "connection_attempts"):
             db.session.execute(text(f"DROP TABLE IF EXISTS {table}"))
         db.session.commit()
+        # Older databases made before "own_detail" existed: add the column instead of needing a fresh database.
+        insp = inspect(db.engine)
+        if "presence" in insp.get_table_names():
+            cols = {c["name"] for c in insp.get_columns("presence")}
+            if "own_detail" not in cols:
+                with db.engine.begin() as conn:
+                    conn.execute(text("ALTER TABLE presence ADD COLUMN own_detail TEXT DEFAULT ''"))
         email, pw = app.config["ADMIN_EMAIL"].strip().lower(), app.config["ADMIN_PASSWORD"]
         if email and pw and not Admin.query.filter_by(email=email).first():
             a = Admin(email=email)

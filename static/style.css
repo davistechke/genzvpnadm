@@ -95,6 +95,9 @@ textarea{width:100%;max-width:720px;min-height:110px;padding:.7em .8em;border:1.
 .apk-head{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .apk-notes{white-space:pre-wrap;margin:14px 0 6px}
 .apk-older{margin-top:14px}.apk-older summary{cursor:pointer;color:var(--muted)}
+details summary{cursor:pointer}
+.ledger .ledger.small{border-radius:8px;margin-top:6px;font-size:.85rem}
+.ledger .ledger.small th,.ledger .ledger.small td{padding:4px 8px}
 .apk-older ul{list-style:none;margin:8px 0 0;padding:0}.apk-older li{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)}
 .apk-steps{margin:6px 0 0;padding-left:20px}.apk-steps li{margin:6px 0}
 .chart{width:100%;max-width:560px;height:auto;display:block}

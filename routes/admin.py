@@ -4,8 +4,9 @@ from datetime import datetime, timedelta
 
 from flask import (Blueprint, Response, current_app, flash, redirect, render_template, request, session, url_for)
 
-from models import (REQUEST_KINDS, REQUEST_STATUSES, Ad, Admin, ApkRelease, FreeProxy, Notice, PhoneInfo, Presence, PresenceUsage, Tweak,
-                    UserRequest, bump_rev, db, get_setting, set_setting, slugify, utcnow)
+from models import (OWN_TWEAK_ID, REQUEST_KINDS, REQUEST_STATUSES, Ad, Admin, ApkRelease, FreeProxy, Notice, PhoneInfo,
+                    Presence, PresenceUsage, Tweak, TweakAttempt, UserRequest, bump_rev, db, get_setting, set_setting,
+                    slugify, utcnow)
 from routes.common import (admin_required, check_csrf, clear_failures, current_admin, record_failure,
                            throttled)
 from services import apk as apk_service
@@ -68,6 +69,15 @@ def change_password():
 
 # ------------------------------------------------------------------ pages
 
+def _own_detail_for_display(presence_row):
+    """A connected own-tweak's saved detail, parsed back from JSON; None if there is none or it is unreadable."""
+    try:
+        d = json.loads(presence_row.own_detail or "")
+    except (TypeError, ValueError):
+        return None
+    return d if isinstance(d, dict) and d else None
+
+
 def _ago(delta):
     s = max(int(delta.total_seconds()), 0)
     if s < 60:
@@ -104,6 +114,14 @@ def home():
         for r in online_rows:
             by_tweak[r.tweak_id] = by_tweak.get(r.tweak_id, 0) + 1
         ctx["online_by_tweak"] = by_tweak       # tweak id -> phones connected on it right now
+        ctx["online_own_tweaks"] = by_tweak.get(-4, 0)    # phones using a tweak the user made in the app
+        ctx["online_own_proxies"] = by_tweak.get(-3, 0)   # phones using their own proxy
+    if tab == "tweaks":
+        from sqlalchemy import func
+        fails = TweakAttempt.query.filter_by(tweak_id=OWN_TWEAK_ID, ok=False)
+        ctx["own_tweak_failed"] = fails.count()
+        ctx["own_tweak_failed_devices"] = db.session.query(func.count(func.distinct(TweakAttempt.device))) \
+            .filter(TweakAttempt.tweak_id == OWN_TWEAK_ID, TweakAttempt.ok.is_(False)).scalar() or 0
     if tab == "online":
         now = utcnow()
         rows = online_rows
@@ -117,6 +135,8 @@ def home():
             "device": r.device[:6],
             "phone": phones_service.phone_name(info[r.device].manufacturer, info[r.device].model) if r.device in info else "",
             "android": phones_service.android_label(info[r.device].android, info[r.device].sdk) if r.device in info else "",
+            # Full host/login/config of a tweak this phone made itself, for as long as it stays connected (see /api/v1/presence).
+            "own_detail": _own_detail_for_display(r) if r.tweak_id == OWN_TWEAK_ID else None,
         } for r in rows]
         ctx["now_down"] = sum(o["down"] for o in ctx["online"])
         ctx["now_up"] = sum(o["up"] for o in ctx["online"])
