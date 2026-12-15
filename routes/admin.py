@@ -12,6 +12,7 @@ from routes.common import (admin_required, check_csrf, clear_failures, current_a
 from services import apk as apk_service
 from services import phones as phones_service
 from services import links
+from services import push as push_service
 from services import proxies as proxy_service
 from services.bundle import FORMAT, build_bundle, import_bundle
 from services.lock import is_locked, lock, unlock
@@ -480,10 +481,13 @@ def notice_add():
     if not title:
         flash("Give the notification a title.", "error")
     else:
-        db.session.add(Notice(title=title, message=message))
+        n = Notice(title=title, message=message)
+        db.session.add(n)
         bump_rev()
         db.session.commit()
-        flash("Sent. Phones with internet get it as a notification within about 10 minutes (usually sooner), even when the app is closed.", "ok")
+        push_service.notify("notice", n.id, title, message)   # wakes every phone through Google's push, even closed apps
+        flash("Sent. Phones get it right away as a phone notification" + ("." if push_service.configured() else
+              " when the app is running; set up Firebase push (see FIREBASE_SETUP.md) so closed apps get it too."), "ok")
     return redirect(url_for("admin.home", tab="notices"))
 
 
@@ -518,11 +522,14 @@ def ad_add():
         if (f.get("link_url", "").strip() and not link) or (f.get("image_url", "").strip() and not image):
             flash("Links and image addresses must start with https://", "error")
         else:
-            db.session.add(Ad(title=title, message=f.get("message", "").strip()[:1000], image_url=image,
-                              link_url=link, button=f.get("button", "").strip()[:30]))
+            ad = Ad(title=title, message=f.get("message", "").strip()[:1000], image_url=image,
+                    link_url=link, button=f.get("button", "").strip()[:30])
+            db.session.add(ad)
             bump_rev()
             db.session.commit()
-            flash("Ad posted. Phones with internet get it as a notification within about 10 minutes (usually sooner), even when the app is closed.", "ok")
+            push_service.notify("ad", ad.id, title, ad.message)   # wakes every phone through Google's push, even closed apps
+            flash("Ad posted. Phones get it right away as a phone notification" + ("." if push_service.configured() else
+                  " when the app is running; set up Firebase push (see FIREBASE_SETUP.md) so closed apps get it too."), "ok")
     return redirect(url_for("admin.home", tab="ads"))
 
 

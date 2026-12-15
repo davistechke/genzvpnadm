@@ -19,3 +19,5 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      - key: FCM_SERVICE_ACCOUNT   # Firebase service-account JSON (whole file content) for real-time phone push, see FIREBASE_SETUP.md
+        sync: false
