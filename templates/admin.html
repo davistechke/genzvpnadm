@@ -7,7 +7,7 @@
 {% block head %}{% if tab == 'online' %}<meta http-equiv="refresh" content="15">{% endif %}{% endblock %}
 {% block content %}
 <div class="tabs">
-  {% for t, label in [('tweaks','Tweaks'),('online','Online (' ~ online_count ~ ')'),('stats','Stats'),('app','App (APK)'),('requests','Requests' ~ (' (' ~ new_requests ~ ')' if new_requests else '')),('notices','Notifications'),('ads','Ads'),('proxies','Free proxies'),('import','Quick import'),('backup','Backup & share'),('settings','Settings')] %}
+  {% for t, label in [('tweaks','Tweaks'),('online','Online (' ~ online_count ~ ')'),('stats','Stats'),('app','App (APK)'),('requests','Requests' ~ (' (' ~ new_requests ~ ')' if new_requests else '')),('notices','Notifications'),('ads','Ads'),('proxies','Free proxies'),('theme','Theme'),('import','Quick import'),('backup','Backup & share'),('settings','Settings')] %}
   <a href="{{ url_for('admin.home', tab=t) }}" class="{{ 'on' if tab == t }}">{{ label }}</a>
   {% endfor %}
 </div>
@@ -294,6 +294,42 @@
 <form class="inline" method="post" action="{{ url_for('admin.proxy_clear') }}" data-confirm="Delete every hidden proxy?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="which" value="hidden"><button class="btn ghost small">Delete hidden ones</button></form>
 <form class="inline" method="post" action="{{ url_for('admin.proxy_clear') }}" data-confirm="Delete ALL free proxies?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="which" value="all"><button class="btn danger small">Delete all</button></form>
 {% endif %}
+
+{% elif tab == 'theme' %}
+<div class="panel">
+  <h3>App theme</h3>
+  <p class="hint">Pick the look every phone wears. The moment a phone is online it downloads the choice and re-dresses itself
+  (colours, decorations and, for Christmas, the launcher icon). Switch back to GenzOne any time.</p>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin-top:14px">
+  {% for t in themes %}
+    <div style="border:2px solid {{ '#6a4cff' if t.id == current_theme else 'var(--line)' }};border-radius:16px;overflow:hidden;background:#fff">
+      <div style="background:{{ t.bg }};padding:16px 16px 14px;color:{{ t.ink }}">
+        <div style="font-weight:800;font-size:1.25rem;letter-spacing:.2px">{{ t.line }}<span style="color:{{ t.accent }}">{{ t.tail }}</span>
+          {% if t.id == 'christmas' %}<span title="Santa hat">&#127877;</span>{% elif t.id == 'newyear' %}<span>&#127878;</span>{% endif %}</div>
+        <div style="margin-top:10px;display:flex;gap:6px">
+          {% for c in t.colors %}<span style="width:26px;height:26px;border-radius:50%;background:{{ c }};border:1.5px solid rgba(128,128,128,.45)"></span>{% endfor %}
+        </div>
+        <div style="margin-top:12px;border-radius:12px;background:{{ t.colors[1] }};padding:9px 12px;font-size:.85rem">Connected &middot; 2 min</div>
+        <div style="margin-top:10px;display:inline-block;border-radius:999px;background:{{ t.accent }};color:{{ '#1a1400' if t.id == 'newyear' else '#fff' }};padding:.35em 1.2em;font-weight:700">Start</div>
+      </div>
+      <div style="padding:14px 16px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <strong>{{ t.name }}</strong>
+          {% if t.id == current_theme %}<span class="badge on">Active</span>{% else %}<span class="muted" style="font-size:.85rem">{{ t.badge }}</span>{% endif %}
+        </div>
+        <p class="hint" style="margin:.5em 0 .9em">{{ t.blurb }}</p>
+        {% if t.id != current_theme %}
+        <form method="post" action="{{ url_for('admin.theme_set') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="theme" value="{{ t.id }}"><button class="btn small">Use this theme</button></form>
+        {% else %}<span class="muted" style="font-size:.9rem">Every phone is wearing this theme.</span>{% endif %}
+      </div>
+    </div>
+  {% endfor %}
+  </div>
+  <p class="hint" style="margin-top:14px">Phones that are offline keep their current theme and switch the next time they connect to the internet.
+  The Christmas theme swaps the launcher icon for one with a small Santa hat; Android may take a few seconds to redraw it, and on some
+  phones an icon pinned on the home screen has to be added again from the app drawer.</p>
+</div>
 
 {% elif tab == 'import' %}
 <div class="panel">

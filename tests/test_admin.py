@@ -291,3 +291,25 @@ def test_dns_default_flag(app, admin):
     assert b'name="dns_default" value="1" checked' in admin.get(f"/admin/tweaks/{tid}").data
     exported = admin.get("/admin/export").get_json()
     assert {x["name"]: x["dns_default"] for x in exported["tweaks"]}["D"] is True
+
+
+def test_theme_switch_reaches_the_public_config_and_survives_backup(app, admin):
+    assert bundle(app.test_client())["theme"] == "normal"                       # nothing chosen yet
+    page = admin.get("/admin/?tab=theme").get_data(as_text=True)
+    assert "Christmas" in page and "New Year" in page and "GenzOne" in page
+    rev0 = bundle(app.test_client())["version"]
+    r = post(admin, "/admin/theme", {"theme": "christmas"}, page="/admin/?tab=theme")
+    assert r.status_code == 302
+    b = bundle(app.test_client())
+    assert b["theme"] == "christmas" and b["version"] > rev0                   # the revision moved, so phones pick it up
+    bad = post(admin, "/admin/theme", {"theme": "pink-unicorn"}, page="/admin/?tab=theme")
+    assert bad.status_code == 302 and bundle(app.test_client())["theme"] == "christmas"
+    exported = json.loads(admin.get("/admin/export").data)
+    assert exported["theme"] == "christmas"
+    post(admin, "/admin/theme", {"theme": "newyear"}, page="/admin/?tab=theme")
+    assert bundle(app.test_client())["theme"] == "newyear"
+    r = admin.post("/admin/import-bundle", data={"csrf": csrf(admin, "/admin/?tab=backup"), "replace": "1",
+                   "bundle": (io.BytesIO(json.dumps(exported).encode()), "c.json")}, content_type="multipart/form-data")
+    assert r.status_code == 302 and bundle(app.test_client())["theme"] == "christmas"
+    post(admin, "/admin/theme", {"theme": "normal"}, page="/admin/?tab=theme")
+    assert bundle(app.test_client())["theme"] == "normal"                      # switching back is explicit, so phones revert

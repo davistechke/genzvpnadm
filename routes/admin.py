@@ -14,6 +14,7 @@ from services import phones as phones_service
 from services import links
 from services import push as push_service
 from services import proxies as proxy_service
+from services import themes as theme_service
 from services.bundle import FORMAT, build_bundle, import_bundle
 from services.lock import is_locked, lock, unlock
 
@@ -101,6 +102,8 @@ def home():
     if tab == "proxies":
         ctx["free_proxies"] = FreeProxy.query.order_by(FreeProxy.id.desc()).limit(300).all()
         ctx["proxy_kinds"] = [(k, proxy_service.LABELS[k]) for k in proxy_service.KINDS]
+    ctx["themes"] = theme_service.THEMES
+    ctx["current_theme"] = theme_service.current()
     ctx["rev"] = get_setting("rev", "0")
     ctx["locked"] = bool(current_app.config["CONFIG_KEY"])
     cutoff = utcnow() - timedelta(seconds=current_app.config["ONLINE_SECONDS"])
@@ -473,6 +476,36 @@ def settings():
         db.session.commit()
         flash("Saved.", "ok")
     return redirect(url_for("admin.home", tab="settings"))
+
+
+@bp.post("/theme")
+@admin_required
+def theme_set():
+    """Picks the look every phone wears. Phones read it from the config (the same live update as tweaks and
+    notifications) and switch by themselves; a push wakes phones whose app is closed."""
+    choice = request.form.get("theme", "")
+    if choice not in theme_service.IDS:
+        flash("Pick one of the themes.", "error")
+        return redirect(url_for("admin.home", tab="theme"))
+    changed = choice != theme_service.current()
+    set_setting("app_theme", choice)
+    bump_rev()
+    db.session.commit()
+    label = theme_service.name_of(choice)
+    if not changed:
+        flash(f"{label} is already the active theme.", "ok")
+    else:
+        # a data-only push: the phone only needs to refresh its config, there is nothing to show as a notification
+        res = push_service.deliver("theme", 0, "", "")
+        if res is None:
+            flash(f"{label} theme is live. Phones that are online switch right away; set up Firebase push "
+                  "(see FIREBASE_SETUP.md) so phones with the app closed switch at once too.", "ok")
+        elif res[0]:
+            flash(f"{label} theme is live. Google accepted the push: phones switch within seconds, even with the app closed.", "ok")
+        else:
+            flash(f"{label} theme is live for phones that are online. Google refused the push ({res[1]}), so closed apps "
+                  "switch when they next check (about every 15 minutes).", "error")
+    return redirect(url_for("admin.home", tab="theme"))
 
 
 @bp.post("/notices")
