@@ -104,6 +104,9 @@ def home():
         ctx["proxy_kinds"] = [(k, proxy_service.LABELS[k]) for k in proxy_service.KINDS]
     ctx["themes"] = theme_service.THEMES
     ctx["current_theme"] = theme_service.current()
+    ctx["ny_at_ms"] = theme_service.NEW_YEAR_AT_MS
+    ctx["ny_label"] = theme_service.NEW_YEAR_LABEL
+    ctx["ny_auto"] = theme_service.auto_newyear()
     ctx["rev"] = get_setting("rev", "0")
     ctx["locked"] = bool(current_app.config["CONFIG_KEY"])
     cutoff = utcnow() - timedelta(seconds=current_app.config["ONLINE_SECONDS"])
@@ -488,7 +491,7 @@ def theme_set():
         flash("Pick one of the themes.", "error")
         return redirect(url_for("admin.home", tab="theme"))
     changed = choice != theme_service.current()
-    set_setting("app_theme", choice)
+    theme_service.choose(choice)
     bump_rev()
     db.session.commit()
     label = theme_service.name_of(choice)
@@ -506,6 +509,21 @@ def theme_set():
             flash(f"{label} theme is live for phones that are online. Google refused the push ({res[1]}), so closed apps "
                   "switch when they next check (about every 15 minutes).", "error")
     return redirect(url_for("admin.home", tab="theme"))
+
+
+@bp.post("/theme/auto")
+@admin_required
+def theme_auto():
+    """Turns the automatic switch to the New Year look (at midnight, 1 January 2027) on or off for every phone."""
+    on = request.form.get("on") == "1"
+    set_setting("newyear_auto", "1" if on else "0")
+    bump_rev()
+    db.session.commit()
+    push_service.deliver("theme", 0, "", "")      # a data-only push so phones with the app closed pick the new plan up now
+    flash("Every phone will switch to the New Year theme by itself at midnight." if on
+          else "Automatic New Year switch is off. Phones keep the theme you picked.", "ok")
+    return redirect(url_for("admin.home", tab="theme"))
+
 
 
 @bp.post("/notices")

@@ -56,6 +56,7 @@ def build_bundle(public=True):
     return {"format": FORMAT, "version": int(get_setting("rev", "0") or 0),
             "channel_url": get_setting("channel_url", ""),
             "theme": themes.current(),
+            "theme_next": themes.upcoming(),     # {"id", "at"}: phones switch by themselves at that instant; null = nothing planned
             "notifications": [notice_to_dict(n) for n in Notice.query.order_by(Notice.id.desc()).limit(20)],
             "ads": [ad_to_dict(a, not public) for a in
                     (Ad.query.filter_by(is_active=True) if public else Ad.query).order_by(Ad.id.desc()).limit(10)],
@@ -107,7 +108,7 @@ def import_bundle(data, replace=True):
     if "channel_url" in data:
         set_setting("channel_url", str(data["channel_url"])[:200])
     if data.get("theme") in themes.IDS:      # older backups have no theme: they leave the current one alone
-        set_setting("app_theme", data["theme"])
+        themes.choose(data["theme"])
     for n in reversed(data.get("notifications", [])):  # oldest first so ids keep their order
         db.session.add(Notice(title=str(n.get("title", ""))[:80] or "Update", message=str(n.get("message", "")),
                               created_at=_date(n.get("date")) or utcnow()))

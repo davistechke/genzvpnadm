@@ -293,7 +293,9 @@ def test_dns_default_flag(app, admin):
     assert {x["name"]: x["dns_default"] for x in exported["tweaks"]}["D"] is True
 
 
-def test_theme_switch_reaches_the_public_config_and_survives_backup(app, admin):
+def test_theme_switch_reaches_the_public_config_and_survives_backup(app, admin, monkeypatch):
+    from services import themes
+    monkeypatch.setattr(themes, "now_ms", lambda: themes.NEW_YEAR_AT_MS - 10 * 86_400_000)   # ten days before New Year
     assert bundle(app.test_client())["theme"] == "normal"                       # nothing chosen yet
     page = admin.get("/admin/?tab=theme").get_data(as_text=True)
     assert "Christmas" in page and "New Year" in page and "GenzOne" in page
@@ -313,3 +315,34 @@ def test_theme_switch_reaches_the_public_config_and_survives_backup(app, admin):
     assert r.status_code == 302 and bundle(app.test_client())["theme"] == "christmas"
     post(admin, "/admin/theme", {"theme": "normal"}, page="/admin/?tab=theme")
     assert bundle(app.test_client())["theme"] == "normal"                      # switching back is explicit, so phones revert
+
+
+def test_new_year_switch_is_scheduled_for_every_phone_and_happens_at_midnight(app, admin, monkeypatch):
+    from services import themes
+    clock = {"now": themes.NEW_YEAR_AT_MS - 3_600_000}                      # one hour before midnight
+    monkeypatch.setattr(themes, "now_ms", lambda: clock["now"])
+    b = bundle(app.test_client())
+    assert b["theme"] == "normal" and b["theme_next"] == {"id": "newyear", "at": themes.NEW_YEAR_AT_MS}
+    page = admin.get("/admin/?tab=theme").get_data(as_text=True)
+    assert f'data-countdown-at="{themes.NEW_YEAR_AT_MS}"' in page and "Auto-switch every phone" in page
+    post(admin, "/admin/theme", {"theme": "christmas"}, page="/admin/?tab=theme")
+    b = bundle(app.test_client())
+    assert b["theme"] == "christmas" and b["theme_next"]["id"] == "newyear"      # still Christmas now, New Year is planned
+    clock["now"] = themes.NEW_YEAR_AT_MS                                         # the stroke of midnight
+    b = bundle(app.test_client())
+    assert b["theme"] == "newyear" and b["theme_next"] is None
+    post(admin, "/admin/theme", {"theme": "normal"}, page="/admin/?tab=theme")   # picked after midnight: the pick stays
+    assert bundle(app.test_client())["theme"] == "normal"
+
+
+def test_new_year_auto_switch_can_be_turned_off(app, admin, monkeypatch):
+    from services import themes
+    monkeypatch.setattr(themes, "now_ms", lambda: themes.NEW_YEAR_AT_MS - 1000)
+    post(admin, "/admin/theme", {"theme": "christmas"}, page="/admin/?tab=theme")
+    post(admin, "/admin/theme/auto", {"on": "0"}, page="/admin/?tab=theme")
+    b = bundle(app.test_client())
+    assert b["theme"] == "christmas" and b["theme_next"] is None
+    monkeypatch.setattr(themes, "now_ms", lambda: themes.NEW_YEAR_AT_MS + 5000)
+    assert bundle(app.test_client())["theme"] == "christmas"                     # off means off
+    post(admin, "/admin/theme/auto", {"on": "1"}, page="/admin/?tab=theme")
+    assert bundle(app.test_client())["theme"] == "newyear"                       # on again: the pick predates midnight, so New Year wins

@@ -309,7 +309,7 @@
         <div style="margin-top:10px;display:flex;gap:6px">
           {% for c in t.colors %}<span style="width:26px;height:26px;border-radius:50%;background:{{ c }};border:1.5px solid rgba(128,128,128,.45)"></span>{% endfor %}
         </div>
-        <div style="margin-top:12px;border-radius:12px;background:{{ t.colors[1] }};padding:9px 12px;font-size:.85rem">Connected &middot; 2 min</div>
+        <div style="margin-top:12px;border-radius:12px;background:{{ t.colors[1] }};padding:9px 12px;font-size:.85rem;{% if t.id == 'christmas' %}color:#13293D;border:2px solid #2E9E5B{% elif t.id == 'newyear' %}border:2px dashed #E0334B{% endif %}">Connected &middot; 2 min</div>
         <div style="margin-top:10px;display:inline-block;border-radius:999px;background:{{ t.accent }};color:{{ '#1a1400' if t.id == 'newyear' else '#fff' }};padding:.35em 1.2em;font-weight:700">Start</div>
       </div>
       <div style="padding:14px 16px">
@@ -318,6 +318,27 @@
           {% if t.id == current_theme %}<span class="badge on">Active</span>{% else %}<span class="muted" style="font-size:.85rem">{{ t.badge }}</span>{% endif %}
         </div>
         <p class="hint" style="margin:.5em 0 .9em">{{ t.blurb }}</p>
+        {% if t.id == 'newyear' %}
+        <div class="ny-box" style="margin:0 0 .9em;border-radius:12px;background:#0B0A33;color:#FFF6DC;padding:12px 14px">
+          <div style="font-size:.8rem;opacity:.8">&#127878; Countdown to {{ ny_label }}</div>
+          <div id="nyCountdown" data-countdown-at="{{ ny_at_ms }}" style="display:flex;gap:8px;margin-top:8px;font-variant-numeric:tabular-nums">
+            {% for u, lab in [('d','days'),('h','hours'),('m','minutes'),('s','seconds')] %}
+            <div style="flex:1;text-align:center;border-radius:10px;background:#1D1B63;padding:8px 2px">
+              <div data-unit="{{ u }}" style="font-size:1.35rem;font-weight:800;color:#F5C542">--</div>
+              <div style="font-size:.7rem;opacity:.75">{{ lab }}</div>
+            </div>
+            {% endfor %}
+          </div>
+          <div data-countdown-done style="display:none;margin-top:8px;font-weight:700;color:#F5C542">&#127881; It is New Year! Every phone has switched to this theme.</div>
+          <form method="post" action="{{ url_for('admin.theme_auto') }}" style="margin-top:10px">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="on" value="{{ '0' if ny_auto else '1' }}">
+            <span style="font-size:.85rem">Auto-switch every phone at that moment:
+              <strong style="color:{{ '#7CE3A4' if ny_auto else '#FF8A8A' }}">{{ 'ON' if ny_auto else 'OFF' }}</strong></span>
+            <button class="btn small ghost" style="margin-left:8px">{{ 'Turn off' if ny_auto else 'Turn on' }}</button>
+          </form>
+        </div>
+        {% endif %}
         {% if t.id != current_theme %}
         <form method="post" action="{{ url_for('admin.theme_set') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
           <input type="hidden" name="theme" value="{{ t.id }}"><button class="btn small">Use this theme</button></form>
@@ -326,7 +347,9 @@
     </div>
   {% endfor %}
   </div>
-  <p class="hint" style="margin-top:14px">Phones that are offline keep their current theme and switch the next time they connect to the internet.
+  <p class="hint" style="margin-top:14px">New Year switch: when the countdown reaches zero every GenzVPN app changes to the New Year theme on its own
+  clock, even if it is offline or closed, as long as it has downloaded the config once before. It only overrides a theme you picked before that
+  moment; if you pick a theme afterwards, your pick stays. Phones that are offline keep their current theme and switch the next time they connect to the internet.
   The Christmas theme swaps the launcher icon for one with a small Santa hat; Android may take a few seconds to redraw it, and on some
   phones an icon pinned on the home screen has to be added again from the app drawer.</p>
 </div>
