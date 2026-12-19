@@ -31,7 +31,7 @@ THEMES = (
      "colors": ["#CFE6F8", "#FFFFFF", "#D62839", "#2E9E5B"], "bg": "#CFE6F8", "ink": "#13293D", "accent": "#D62839",
      "line": "genz", "tail": "vpn"},
     {"id": "newyear", "name": "New Year", "badge": "Festive",
-     "blurb": "Midnight-purple sky with real firework shows, twinkling stars, a glowing city skyline, confetti, "
+     "blurb": "Midnight-purple sky with a 10-second firework and balloon show on open and connect, twinkling stars, a glowing city skyline, confetti, "
               "candy-cane animated card borders and a Happy New Year 2027 banner. Standard launcher icon.",
      "colors": ["#0B0A33", "#2C1B8C", "#F5C542", "#FF5FA2"], "bg": "#0B0A33", "ink": "#FFFFFF", "accent": "#F5C542",
      "line": "genz", "tail": "vpn"},
