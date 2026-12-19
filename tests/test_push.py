@@ -71,3 +71,11 @@ def test_built_in_key_is_used_when_no_environment_setting(monkeypatch):
     assert push.BUILTIN is not None and push.configured()
     assert push._account()["project_id"] == "genzvpn"
     assert push._signed_jwt(push._account()).count(".") == 2   # the built-in key really signs
+
+
+def test_admin_message_tells_the_truth_about_what_google_answered():
+    from services.push import result_message
+    assert result_message("Sent.", (True, ""))[1] == "ok" and "accepted" in result_message("Sent.", (True, ""))[0]
+    text, cat = result_message("Sent.", (False, "HTTP 403 API disabled"))
+    assert cat == "error" and "HTTP 403 API disabled" in text
+    assert result_message("Sent.", None)[1] == "ok"

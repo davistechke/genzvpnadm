@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from flask import Blueprint, Response, current_app, request
 
-from models import (OWN_PROXY_ID, OWN_TWEAK_ID, PhoneInfo, Presence, TweakAttempt, PhoneSeen, PresenceUsage, Tweak,
+from models import (OWN_PROXY_ID, OWN_TWEAK_ID, PhoneInfo, Presence, TweakAttempt, PhoneSeen, PresenceUsage, Tweak, UsageDay, UsageSession,
                    current_rev, db, get_setting, set_setting, utcnow)
 from routes.common import record_failure, throttled
 from services.bundle import body_and_etag, build_bundle
@@ -77,21 +77,48 @@ def _bytes(value):
         return 0
 
 
-def _record_usage(device, down, up, fresh):
-    """Add what this phone moved since its last report to the all-time totals, and remember its session figures.
-    A session counter that went backwards (or a new session) starts again from zero."""
-    row = db.session.get(PresenceUsage, device)
-    if row is None:
-        row = PresenceUsage(device=device, down=0, up=0)
-        db.session.add(row)
-        fresh = True
-    prev_down = 0 if fresh or down < row.down else row.down
-    prev_up = 0 if fresh or up < row.up else row.up
-    add_down, add_up = down - prev_down, up - prev_up
+def _record_usage(device, down, up, sid=""):
+    """Add what this phone moved since its last report to its day total and the all-time totals, and remember its
+    session figures for the Online tab. The app sends running totals for a VPN session together with the session id:
+    only the difference from what was last accepted for that same session is added, so nothing is counted twice. A new
+    session id (or a counter that went backwards) starts again from zero. Older apps send no id; they are treated as
+    one long session and a counter that went backwards starts it again."""
+    sid = re.sub(r"[^0-9a-zA-Z\-]", "", str(sid or ""))[:64]
+    now = utcnow()
+    sess = db.session.get(UsageSession, device)
+    if sess is None:
+        sess = UsageSession(device=device, sid=sid, down=0, up=0)
+        db.session.add(sess)
+    if sess.sid != sid:
+        sess.sid, sess.down, sess.up = sid, 0, 0
+    add_down = down - sess.down if down >= sess.down else down
+    add_up = up - sess.up if up >= sess.up else up
+    sess.down, sess.up, sess.updated_at = down, up, now
     if add_down or add_up:
         set_setting("usage_down_total", str(_bytes(get_setting("usage_down_total", "0")) + add_down))
         set_setting("usage_up_total", str(_bytes(get_setting("usage_up_total", "0")) + add_up))
-    row.down, row.up = down, up
+        day = (now + timedelta(hours=current_app.config["TZ_OFFSET_HOURS"])).date()
+        row = db.session.get(UsageDay, (device, day))
+        if row is None:
+            row = UsageDay(device=device, day=day, down=0, up=0)
+            db.session.add(row)
+        row.down, row.up = (row.down or 0) + add_down, (row.up or 0) + add_up
+    # what the Online tab shows for this phone: its running figures for the current session
+    shown = db.session.get(PresenceUsage, device)
+    if shown is None:
+        shown = PresenceUsage(device=device, down=0, up=0)
+        db.session.add(shown)
+    shown.down, shown.up = down, up
+
+
+def _purge_usage():
+    """At most once an hour: drop session records of phones silent for 3 days and day totals older than USAGE_KEEP_DAYS."""
+    if throttled("usage:purge", limit=1, window=3600) is False:
+        record_failure("usage:purge")
+        now = utcnow()
+        UsageSession.query.filter(UsageSession.updated_at < now - timedelta(days=3)).delete()
+        keep = (now + timedelta(hours=current_app.config["TZ_OFFSET_HOURS"])).date() - timedelta(days=current_app.config["USAGE_KEEP_DAYS"])
+        UsageDay.query.filter(UsageDay.day < keep).delete()
 
 
 def _ip_or_blank(text):
@@ -151,11 +178,14 @@ def presence():
     # Presence rows were just purged above; drop usage rows whose phone is gone too.
     PresenceUsage.query.filter(~PresenceUsage.device.in_(db.session.query(Presence.device))).delete(synchronize_session=False)
     down, up = _bytes(data.get("down")), _bytes(data.get("up"))
+    sid = data.get("sid", "")
+    _purge_usage()
     if data.get("state") == "off":
         if down or up:
-            _record_usage(device, down, up, fresh=False)
+            _record_usage(device, down, up, sid)   # the last figures of the session
         Presence.query.filter_by(device=device).delete()
         PresenceUsage.query.filter_by(device=device).delete()
+        UsageSession.query.filter_by(device=device).delete()   # the session is over; the next one starts from zero
         db.session.commit()
         return Response(status=204)
     try:
@@ -202,7 +232,7 @@ def presence():
         for k, v in info.items():
             setattr(pi, k, v)
         pi.updated_at = now
-    _record_usage(device, down, up, fresh)
+    _record_usage(device, down, up, sid)
     db.session.commit()
     return Response(status=204)
 

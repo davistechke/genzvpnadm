@@ -211,6 +211,28 @@ class PresenceUsage(db.Model):
     up = db.Column(db.BigInteger, default=0, nullable=False)
 
 
+class UsageSession(db.Model):
+    """The last figures a phone reported for its current VPN session (the app sends a random session id with its running
+    totals). Only what is new since this row is added to the day totals, so a report that arrives twice, late, or after
+    the phone was marked offline can never be counted twice. Not removed with the Presence row; old rows are purged."""
+    __tablename__ = "usage_sessions"
+    device = db.Column(db.String(64), primary_key=True)
+    sid = db.Column(db.String(64), default="", nullable=False)
+    down = db.Column(db.BigInteger, default=0, nullable=False)
+    up = db.Column(db.BigInteger, default=0, nullable=False)
+    updated_at = db.Column(db.DateTime, default=utcnow, index=True)
+
+
+class UsageDay(db.Model):
+    """Data one phone moved through the VPN on one day (by the panel's local day, TZ_OFFSET_HOURS), as its app counts it.
+    Feeds the admin panel's \"most data today\" list. Just a random app id and two numbers; nothing about what was browsed."""
+    __tablename__ = "usage_days"
+    device = db.Column(db.String(64), primary_key=True)
+    day = db.Column(db.Date, primary_key=True)
+    down = db.Column(db.BigInteger, default=0, nullable=False)
+    up = db.Column(db.BigInteger, default=0, nullable=False)
+
+
 class PhoneSeen(db.Model):
     """Every phone that has ever connected, once. The app reports when it connects (the same report that makes it show
     as online), so this answers "how many phones connected today / this week / ever". A random app id, never a number."""

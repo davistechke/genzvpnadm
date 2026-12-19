@@ -54,10 +54,31 @@
 {% elif tab == 'online' %}
 <div class="stats">
   <div class="stat"><b>{{ online|length }}</b><span class="muted">online now</span></div>
+  <div class="stat"><b>{{ (today_usage.down + today_usage.up) | filesize }}</b><span class="muted">used today by {{ today_usage.phones }} phone{{ '' if today_usage.phones == 1 else 's' }}</span></div>
   <div class="stat"><b>↓ {{ now_down | filesize }}</b><span class="muted">downloaded by people online now</span></div>
   <div class="stat"><b>↑ {{ now_up | filesize }}</b><span class="muted">uploaded by people online now</span></div>
   <div class="stat"><b>{{ (all_down + all_up) | filesize }}</b><span class="muted">all-time total (↓ {{ all_down | filesize }} · ↑ {{ all_up | filesize }})</span></div>
 </div>
+<h3>Most data used today</h3>
+{% if today_usage.rows %}
+<div class="scroll"><table class="ledger">
+  <thead><tr><th>#</th><th>Phone</th><th>Android</th><th>↓ Download</th><th>↑ Upload</th><th>Total today</th><th>Share</th><th>Now</th><th>Device</th></tr></thead>
+  {% for d in today_usage.rows %}
+  <tr>
+    <td>{{ loop.index }}</td>
+    <td>{{ d.phone or '–' }}</td>
+    <td>{{ d.android or '–' }}</td>
+    <td>{{ d.down | filesize }}</td>
+    <td>{{ d.up | filesize }}</td>
+    <td><b>{{ d.total | filesize }}</b></td>
+    <td>{{ d.pct }}%</td>
+    <td>{% if d.online %}<b>online</b>{% if d.tweak %} · {{ d.tweak }}{% endif %}{% else %}<span class="muted">offline</span>{% endif %}</td>
+    <td class="muted">{{ d.device }}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+<p class="hint">Today is {{ today_usage.day.strftime('%d %b %Y') }} (the panel's local day). These are the real bytes each phone's app counted through the VPN, added to the panel as they happen, including phones that have since disconnected. The busiest {{ today_usage.rows|length }} of {{ today_usage.phones }} are shown. The Device column is the first 6 characters of the ID shown in the app's left menu.</p>
+{% else %}<p class="muted">No data has been counted today yet.</p>{% endif %}
 {% if online %}
 <h3>Connected by tweak</h3>
 <div class="scroll"><table class="ledger">

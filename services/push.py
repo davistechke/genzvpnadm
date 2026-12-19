@@ -18,6 +18,7 @@ import logging
 import os
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -112,6 +113,48 @@ def send(kind, ident, title, body):
     except Exception as e:   # push is best effort: the phones still get it through their own live connection
         log.warning("FCM send failed: %s", e)
         return False
+
+
+def deliver(kind, ident, title, body):
+    """Sends now and says what Google answered, so the admin panel can tell the truth instead of always saying "Sent".
+    Returns None when push is off (no key, or under tests), else (True, "") or (False, "why Google refused it")."""
+    try:
+        from flask import current_app
+        if current_app.config.get("TESTING"):
+            return None
+    except Exception:
+        pass
+    info = _account()
+    if not info:
+        return None
+    try:
+        payload = json.dumps(build_message(kind, ident, title, body)).encode()
+        req = urllib.request.Request(
+            f"https://fcm.googleapis.com/v1/projects/{info['project_id']}/messages:send", data=payload,
+            headers={"Authorization": "Bearer " + _access_token(info), "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return (True, "") if 200 <= r.status < 300 else (False, f"HTTP {r.status}")
+    except urllib.error.HTTPError as e:
+        detail = ""
+        try:
+            detail = json.loads(e.read().decode()).get("error", {}).get("message", "")
+        except Exception:
+            pass
+        log.warning("FCM send refused: HTTP %s %s", e.code, detail)
+        return False, f"HTTP {e.code} {detail}".strip()[:200]
+    except Exception as e:
+        log.warning("FCM send failed: %s", e)
+        return False, f"{type(e).__name__}: {e}"[:200]
+
+
+def result_message(what, res):
+    """The sentence the admin sees after posting. (text, category)"""
+    if res is None:
+        return (f"{what} Phones with the app running get it right away; set up Firebase push (see FIREBASE_SETUP.md) so closed apps get it too.", "ok")
+    if res[0]:
+        return (f"{what} Google accepted the push: phones get it within seconds as a notification, even with the app closed.", "ok")
+    return (f"{what} But Google refused the push ({res[1]}), so closed apps will only get it when they next check (about every 15 minutes). "
+            "If it says the API is disabled, enable the Firebase Cloud Messaging API for the project (see FIREBASE_SETUP.md).", "error")
 
 
 def notify(kind, ident, title, body):

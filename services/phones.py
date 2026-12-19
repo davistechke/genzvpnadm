@@ -6,7 +6,7 @@ from datetime import datetime, time as dtime, timedelta
 from flask import current_app
 from sqlalchemy import func
 
-from models import PhoneInfo, PhoneSeen, db, utcnow
+from models import PhoneInfo, PhoneSeen, Presence, UsageDay, db, utcnow
 
 
 def stats():
@@ -88,3 +88,32 @@ def breakdown():
     return {"models": sorted(models.items(), key=lambda kv: (-kv[1], kv[0])),
             "versions": sorted(versions.items(), key=lambda kv: _version_key(kv[0]), reverse=True),
             "known": len(rows), "unknown": max(total - len(rows), 0)}
+
+
+# ---------------------------------------------------------------- data used today
+def top_data_today(limit=25):
+    """The phones that moved the most data through the VPN today (the panel's local day), biggest first, as their apps
+    count it. Also returns the day's total and how many phones used any data. A phone that is connected right now is
+    marked online, with the tweak it is on."""
+    off = timedelta(hours=current_app.config["TZ_OFFSET_HOURS"])
+    today = (utcnow() + off).date()
+    rows = UsageDay.query.filter(UsageDay.day == today).all()
+    rows = [r for r in rows if (r.down or 0) + (r.up or 0) > 0]
+    rows.sort(key=lambda r: -((r.down or 0) + (r.up or 0)))
+    all_down, all_up = sum(r.down or 0 for r in rows), sum(r.up or 0 for r in rows)
+    top = rows[:limit]
+    ids = [r.device for r in top]
+    info = {p.device: p for p in PhoneInfo.query.filter(PhoneInfo.device.in_(ids)).all()} if ids else {}
+    cutoff = utcnow() - timedelta(seconds=current_app.config["ONLINE_SECONDS"])
+    live = {p.device: p for p in Presence.query.filter(Presence.device.in_(ids), Presence.last_seen >= cutoff).all()} if ids else {}
+    grand = (all_down + all_up) or 1
+    out = []
+    for r in top:
+        pi = info.get(r.device)
+        total = (r.down or 0) + (r.up or 0)
+        out.append({"device": r.device[:6], "down": r.down or 0, "up": r.up or 0, "total": total,
+                    "pct": round(total * 100 / grand),
+                    "phone": phone_name(pi.manufacturer, pi.model) if pi else "",
+                    "android": android_label(pi.android, pi.sdk) if pi else "",
+                    "online": r.device in live, "tweak": live[r.device].tweak_name if r.device in live else ""})
+    return {"rows": out, "phones": len(rows), "down": all_down, "up": all_up, "day": today}

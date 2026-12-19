@@ -141,6 +141,7 @@ def home():
         } for r in rows]
         ctx["now_down"] = sum(o["down"] for o in ctx["online"])
         ctx["now_up"] = sum(o["up"] for o in ctx["online"])
+        ctx["today_usage"] = phones_service.top_data_today()
         ctx["all_down"] = int(get_setting("usage_down_total", "0") or 0)
         ctx["all_up"] = int(get_setting("usage_up_total", "0") or 0)
         per = {}
@@ -485,9 +486,8 @@ def notice_add():
         db.session.add(n)
         bump_rev()
         db.session.commit()
-        push_service.notify("notice", n.id, title, message)   # wakes every phone through Google's push, even closed apps
-        flash("Sent. Phones get it right away as a phone notification" + ("." if push_service.configured() else
-              " when the app is running; set up Firebase push (see FIREBASE_SETUP.md) so closed apps get it too."), "ok")
+        # wakes every phone through Google's push, even closed apps; the answer from Google is shown, not assumed
+        flash(*push_service.result_message("Sent.", push_service.deliver("notice", n.id, title, message)))
     return redirect(url_for("admin.home", tab="notices"))
 
 
@@ -527,9 +527,7 @@ def ad_add():
             db.session.add(ad)
             bump_rev()
             db.session.commit()
-            push_service.notify("ad", ad.id, title, ad.message)   # wakes every phone through Google's push, even closed apps
-            flash("Ad posted. Phones get it right away as a phone notification" + ("." if push_service.configured() else
-                  " when the app is running; set up Firebase push (see FIREBASE_SETUP.md) so closed apps get it too."), "ok")
+            flash(*push_service.result_message("Ad posted.", push_service.deliver("ad", ad.id, title, ad.message)))
     return redirect(url_for("admin.home", tab="ads"))
 
 

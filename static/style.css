@@ -117,3 +117,9 @@ html{scroll-behavior:smooth}
 .menu-list{position:absolute;right:0;top:calc(100% + 6px);min-width:200px;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 8px 24px rgba(29,21,54,.15);z-index:10}
 .menu-list a{display:block;padding:.6em .8em;border-radius:8px;text-decoration:none;color:var(--ink);font-weight:500}
 .menu-list a:hover{background:#ece8ff}
+
+/* floating Telegram button on the landing page */
+.tg-float{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:50%;
+  background:#229ed9;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.35);z-index:50;
+  transition:transform .15s ease}
+.tg-float:hover,.tg-float:focus-visible{transform:scale(1.08)}

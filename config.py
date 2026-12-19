@@ -29,6 +29,7 @@ class Config:
     LONGPOLL_SECONDS = int(os.getenv("LONGPOLL_SECONDS", "0"))
     ONLINE_SECONDS = 90      # a phone counts as online if it reported within this many seconds
     PRESENCE_KEEP_SECONDS = 3600
+    USAGE_KEEP_DAYS = 90     # how long each phone's daily data totals are kept
     ATTEMPT_KEEP_DAYS = int(os.getenv("ATTEMPT_KEEP_DAYS", "35"))   # connection-attempt history kept for the Health tab
     # Reports come through the VPN, so every phone shares the VPN server's address. Each phone reports ~2 times a minute;
     # this per-address ceiling (per minute, per server worker) only stops floods. Too low and phones past ~300 would be
