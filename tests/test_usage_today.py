@@ -107,3 +107,37 @@ def test_old_day_totals_and_silent_sessions_are_purged(app):
     with app.app_context():
         assert UsageDay.query.filter_by(device="1e" * 16).count() == 0
         assert UsageSession.query.filter_by(device="1e" * 16).count() == 0
+
+
+def all_time(app):
+    with app.app_context():
+        from services.phones import all_time_usage
+        return all_time_usage()
+
+
+def test_all_time_moves_with_today_and_keeps_purged_days(app):
+    c = app.test_client()
+    beat(c, "2a" * 16, 10 * MB, MB)
+    assert all_time(app) == (10 * MB, MB)
+    with app.app_context():
+        UsageDay.query.first().day -= timedelta(days=200)
+        db.session.commit()
+    from routes.common import clear_failures
+    clear_failures("usage:purge")
+    beat(c, "2b" * 16, 5 * MB, MB)
+    assert all_time(app) == (15 * MB, 2 * MB)
+    assert today_rows(app)["down"] == 5 * MB
+
+
+def test_old_counter_history_is_carried_over_once(app):
+    from models import Setting, set_setting
+    from services.phones import start_archive
+    beat(app.test_client(), "2c" * 16, 10 * MB, MB)
+    with app.app_context():
+        Setting.query.filter(Setting.key.like("usage_%")).delete(synchronize_session=False)
+        set_setting("usage_down_total", str(100 * MB))
+        set_setting("usage_up_total", "0")             # an old counter that had fallen behind
+        db.session.commit()
+        start_archive()
+        start_archive()
+    assert all_time(app) == (100 * MB, MB)

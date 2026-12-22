@@ -9,6 +9,7 @@ from flask import Blueprint, Response, current_app, request
 from models import (OWN_PROXY_ID, OWN_TWEAK_ID, PhoneInfo, Presence, TweakAttempt, PhoneSeen, PresenceUsage, Tweak, UsageDay, UsageSession,
                    current_rev, db, get_setting, set_setting, utcnow)
 from routes.common import record_failure, throttled
+from services import phones as phones_service
 from services.bundle import body_and_etag, build_bundle
 from services.lock import lock
 from services.phones import clean_info
@@ -95,14 +96,12 @@ def _record_usage(device, down, up, sid=""):
     add_up = up - sess.up if up >= sess.up else up
     sess.down, sess.up, sess.updated_at = down, up, now
     if add_down or add_up:
-        set_setting("usage_down_total", str(_bytes(get_setting("usage_down_total", "0")) + add_down))
-        set_setting("usage_up_total", str(_bytes(get_setting("usage_up_total", "0")) + add_up))
         day = (now + timedelta(hours=current_app.config["TZ_OFFSET_HOURS"])).date()
         row = db.session.get(UsageDay, (device, day))
         if row is None:
-            row = UsageDay(device=device, day=day, down=0, up=0)
-            db.session.add(row)
-        row.down, row.up = (row.down or 0) + add_down, (row.up or 0) + add_up
+            db.session.add(UsageDay(device=device, day=day, down=add_down, up=add_up))
+        else:   # the database does the adding, so two reports arriving together cannot overwrite each other
+            row.down, row.up = UsageDay.down + add_down, UsageDay.up + add_up
     # what the Online tab shows for this phone: its running figures for the current session
     shown = db.session.get(PresenceUsage, device)
     if shown is None:
@@ -118,7 +117,7 @@ def _purge_usage():
         now = utcnow()
         UsageSession.query.filter(UsageSession.updated_at < now - timedelta(days=3)).delete()
         keep = (now + timedelta(hours=current_app.config["TZ_OFFSET_HOURS"])).date() - timedelta(days=current_app.config["USAGE_KEEP_DAYS"])
-        UsageDay.query.filter(UsageDay.day < keep).delete()
+        phones_service.archive_days_before(keep)   # keeps their bytes in the all-time total
 
 
 def _ip_or_blank(text):

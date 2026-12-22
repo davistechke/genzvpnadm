@@ -148,8 +148,7 @@ def home():
         ctx["now_down"] = sum(o["down"] for o in ctx["online"])
         ctx["now_up"] = sum(o["up"] for o in ctx["online"])
         ctx["today_usage"] = phones_service.top_data_today()
-        ctx["all_down"] = int(get_setting("usage_down_total", "0") or 0)
-        ctx["all_up"] = int(get_setting("usage_up_total", "0") or 0)
+        ctx["all_down"], ctx["all_up"] = phones_service.all_time_usage()
         per = {}
         for o in ctx["online"]:
             per[o["tweak"]] = per.get(o["tweak"], 0) + 1

@@ -89,6 +89,8 @@ def create_app(overrides=None):
             a.set_password(pw)
             db.session.add(a)
             db.session.commit()
+        from services.phones import start_archive
+        start_archive()
         if app.config["SEED_DEFAULT_TWEAK"]:
             from services.defaults import seed_default_tweak
             seed_default_tweak()

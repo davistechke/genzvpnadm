@@ -4,9 +4,9 @@ import re
 from datetime import datetime, time as dtime, timedelta
 
 from flask import current_app
-from sqlalchemy import func
+from sqlalchemy import BigInteger, Text, cast, func, update
 
-from models import PhoneInfo, PhoneSeen, Presence, UsageDay, db, utcnow
+from models import PhoneInfo, PhoneSeen, Presence, Setting, UsageDay, db, get_setting, set_setting, utcnow
 
 
 def stats():
@@ -117,3 +117,36 @@ def top_data_today(limit=25):
                     "android": android_label(pi.android, pi.sdk) if pi else "",
                     "online": r.device in live, "tweak": live[r.device].tweak_name if r.device in live else ""})
     return {"rows": out, "phones": len(rows), "down": all_down, "up": all_up, "day": today}
+
+
+# ---------------------------------------------------------------- all-time total
+# All time = every daily record still kept (today's included) + the days already purged ("archive"). There is no separate
+# running counter, so whatever "used today" shows is always part of the all-time total.
+def _day_sums():
+    down, up = db.session.query(func.sum(UsageDay.down), func.sum(UsageDay.up)).one()
+    return int(down or 0), int(up or 0)
+
+
+def all_time_usage():
+    down, up = _day_sums()
+    return down + int(get_setting("usage_down_archive", "0") or 0), up + int(get_setting("usage_up_archive", "0") or 0)
+
+
+def start_archive():
+    """Once, on an existing database: carry over what the old all-time counter holds beyond the daily records."""
+    for way, kept in zip(("down", "up"), _day_sums()):
+        if db.session.get(Setting, f"usage_{way}_archive") is None:
+            old = int(get_setting(f"usage_{way}_total", "0") or 0)
+            set_setting(f"usage_{way}_archive", str(max(0, old - kept)))
+    db.session.commit()
+
+
+def archive_days_before(keep):
+    """Delete daily records older than `keep`, adding their bytes to the archive. Only the worker whose delete really
+    removed a record adds it, so it is never counted twice."""
+    for device, day, down, up in db.session.query(UsageDay.device, UsageDay.day, UsageDay.down, UsageDay.up) \
+            .filter(UsageDay.day < keep).all():
+        if UsageDay.query.filter_by(device=device, day=day).delete():
+            for way, amount in (("down", down), ("up", up)):
+                db.session.execute(update(Setting).where(Setting.key == f"usage_{way}_archive")
+                                   .values(value=cast(cast(Setting.value, BigInteger) + amount, Text)))
